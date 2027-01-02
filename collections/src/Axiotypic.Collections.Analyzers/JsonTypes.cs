@@ -13,16 +13,17 @@ internal sealed class JsonTypes
 {
     private const string Collections = "Axiotypic.Collections.Generic.";
 
-    // An item of one of these types, or of its nullable form, needs no entry. CollectionJsonContext in
-    // Axiotypic.Collections describes them all except object, which System.Text.Json describes itself. A test compares
-    // this list with what the library does.
+    // The analyzer asks for no entry for an item of one of these types, or of its nullable form. CollectionJsonContext in
+    // Axiotypic.Collections describes them all except object. System.Text.Json can write an object without an entry for
+    // it, but not read one. Tests compare this list and the library with the types that System.Text.Json can convert.
     private static readonly string[] s_describedNames =
     [
         "System.Object", "System.String", "System.Boolean", "System.Char", "System.Byte", "System.SByte", "System.Int16",
         "System.UInt16", "System.Int32", "System.UInt32", "System.Int64", "System.UInt64", "System.Int128", "System.UInt128",
-        "System.Half", "System.Single", "System.Double", "System.Decimal", "System.Guid", "System.DateTime",
-        "System.DateTimeOffset", "System.DateOnly", "System.TimeOnly", "System.TimeSpan", "System.Uri", "System.Version",
-        "System.Text.Json.JsonElement"
+        "System.Half", "System.Single", "System.Double", "System.Decimal", "System.Numerics.BFloat16",
+        "System.Numerics.Decimal32", "System.Numerics.Decimal64", "System.Numerics.Decimal128", "System.Guid",
+        "System.DateTime", "System.DateTimeOffset", "System.DateOnly", "System.TimeOnly", "System.TimeSpan", "System.Uri",
+        "System.Version", "System.Text.Json.JsonElement"
     ];
 
     private readonly INamedTypeSymbol _entry;
@@ -38,7 +39,7 @@ internal sealed class JsonTypes
         _converterAttribute = converterAttribute;
         _keyedConverter = compilation.GetTypeByMetadataName(Collections + "JsonKeyedValueCollectionConverter`3");
         _converters = ImmutableHashSet.Create(SymbolEqualityComparer.Default, _keyedConverter,
-            compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueCollectionConverter`1"),
+            compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueListConverter`1"),
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueSetConverter`1"),
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueDictionaryConverter`2"),
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlySortedValueDictionaryConverter`2"));
@@ -63,7 +64,7 @@ internal sealed class JsonTypes
     internal static JsonTypes? From(Compilation compilation)
     {
         const string Serialization = "System.Text.Json.Serialization.";
-        return compilation.GetTypeByMetadataName(Collections + "ReadOnlyValueCollection`1") is not null
+        return compilation.GetTypeByMetadataName(Collections + "ReadOnlyValueList`1") is not null
             && compilation.GetTypeByMetadataName(Serialization + "JsonSerializableAttribute") is { } entry
             && compilation.GetTypeByMetadataName(Serialization + "Metadata.JsonTypeInfo`1") is { } typeInfo
             && compilation.GetTypeByMetadataName(Serialization + "JsonConverterAttribute") is { } converterAttribute

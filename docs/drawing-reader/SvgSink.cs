@@ -95,7 +95,7 @@ internal sealed class SvgSink : PictureSink
     public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip) => Begin(picture, transform, clip, null);
 
     public override bool BeginText(string text, Picture outlines, PointD baseline) =>
-        Begin(outlines, Affine2D.Translation(baseline.X, baseline.Y), null, text);
+        Begin(outlines, Affine2D.CreateTranslation(baseline.X, baseline.Y), null, text);
 
     public override void EndPicture()
     {

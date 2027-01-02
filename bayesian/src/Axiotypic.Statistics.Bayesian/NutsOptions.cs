@@ -17,7 +17,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// A chain is a sequence of draws in which each step starts from the previous state. Warm-up tunes the sampler.
 /// With the defaults, each of four chains discards 500 steps and keeps 1,000 draws. The resulting 4,000 draws
 /// can carry less information than 4,000 independent draws because neighbors in a chain can be similar.
-/// Check the fit with <see cref="ParameterDraws.CheckSampling"/> before interpreting summaries.
+/// Check the fit with <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> before interpreting summaries.
 /// </remarks>
 public sealed record NutsOptions(ulong Seed)
 {
@@ -25,11 +25,16 @@ public sealed record NutsOptions(ulong Seed)
 
     /// <summary>Gets the number of independent streams, indexed from zero.</summary>
     /// <remarks>
-    /// One chain is enough to explore a model, but it never passes <see cref="ParameterDraws.CheckSampling"/>. Use at least
-    /// two for a fit that must pass, such as each refit of a cross-validation.
+    /// One chain is enough to explore a model, but it never passes
+    /// <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/>. Use at least two for a fit that must pass, such as
+    /// each refit of a cross-validation.
     /// </remarks>
     public int Chains { get; init; } = 4;
     /// <summary>Gets the number of steps used for tuning and then discarded. Use at least one.</summary>
+    /// <remarks>
+    /// With fewer than 20 steps, a fit never passes <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> unless
+    /// <see cref="AdaptMass"/> is false. Twenty is only enough to learn rough scales, so prefer the default of 500.
+    /// </remarks>
     public int Warmup { get; init; } = 500;
     /// <summary>Gets the number of draws to keep after warm-up in each chain. Use at least one.</summary>
     public int Draws { get; init; } = 1000;
@@ -40,7 +45,9 @@ public sealed record NutsOptions(ulong Seed)
     /// be too large for another. Adaptation uses variation during warm-up to tune the
     /// relative distance traveled in each coordinate.
     /// </para>
-    /// With fewer than 20 warm-up steps the sampler keeps the initial scales.</remarks>
+    /// With fewer than 20 warm-up steps the sampler keeps the initial scales, which are all 1, and
+    /// <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> does not pass. If you set this to false, the scales
+    /// also stay at 1, but the check accepts that as your choice.</remarks>
     public bool AdaptMass { get; init; } = true;
     /// <summary>Gets the target mean acceptance for step-size adaptation. The default is 0.9.</summary>
     /// <remarks>
@@ -65,6 +72,9 @@ public sealed record NutsOptions(ulong Seed)
     /// chains then share as many workers as there are processors. Set a positive limit to cap both.
     /// </remarks>
     public int MaxDegreeOfParallelism { get; init; } = -1;
+
+    // Warm-up then ends before its first window can set the scales.
+    internal bool IsWarmupTooShortForScales => AdaptMass && Warmup < MassAdaptation.MinimumIterations;
 
     // Schedulers call this before they build a model, because a refit would otherwise report the same error for every unit.
     internal void Check(string name)

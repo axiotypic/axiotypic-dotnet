@@ -120,7 +120,7 @@ internal sealed partial class SvgReader
 
                 break;
             case "use":
-                Read(Find(reference!), Hold(Affine2D.Translation(x, y).Then(place)), clips, paint);
+                Read(Find(reference!), Hold(Affine2D.CreateTranslation(x, y).Then(place)), clips, paint);
                 break;
             case "path":
                 var (commands, points) = Path(data!);
@@ -195,7 +195,7 @@ internal sealed partial class SvgReader
         var numbers = parts[1].Split(' ').Select(Number).ToArray();
         return parts[0] switch
         {
-            "translate" when numbers is [var x, var y] => Affine2D.Translation(x, y),
+            "translate" when numbers is [var x, var y] => Affine2D.CreateTranslation(x, y),
             "matrix" when numbers is [var a, var b, var c, var d, var e, var f] => new(a, b, c, d, e, f),
             _ => throw new InvalidOperationException($"Unknown transform {text}."),
         };

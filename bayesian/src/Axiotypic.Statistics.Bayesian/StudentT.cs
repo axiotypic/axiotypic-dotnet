@@ -38,6 +38,10 @@ public sealed class StudentT : RealDistribution
     internal override Expr Mean => Expr.Binary(Operation.StudentTMean, Inputs[0], Inputs[1]);
     internal override string InputName => "degrees of freedom or scale";
 
+    // The model compares the names of the inputs with those of the values, and not with any names of the sampled values.
+    internal override (RealDistribution Standard, Expr Location, Expr Scale)? Standardize() =>
+        (new StudentT(Inputs[0].WithoutDimension(), 0, 1), Inputs[1], Inputs[2]);
+
     internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
     {
         var density = Functions.Sum(ObservedTerms(values));

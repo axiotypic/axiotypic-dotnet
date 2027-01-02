@@ -21,6 +21,6 @@ public static class ReadOnlyWrappedSet
     /// </summary>
     public static ReadOnlyWrappedSet<T> Create<T>(ReadOnlySpan<T> span)
     {
-        return span.IsEmpty ? ReadOnlyWrappedSet<T>.Empty : new(Set.CreateHashSet(span));
+        return span.IsEmpty ? ReadOnlyWrappedSet<T>.Empty : new(WrappedSet.CreateHashSet(span));
     }
 }

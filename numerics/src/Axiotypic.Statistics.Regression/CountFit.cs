@@ -201,6 +201,28 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
         return norm.Length.Restore();
     }
 
+    // Rounds each projection once, after its terms have canceled. The result is infinite only if it does not fit in a double.
+    private protected double GradientError(ReadOnlySpan<ExactProductSum> gradient)
+    {
+        var factor = State.Factor.Span;
+        var norm = new ScaledNorm();
+        for (var j = 0; j < gradient.Length; j++)
+        {
+            var projection = new ExactProductSum();
+            for (var i = 0; i < gradient.Length; i++)
+            {
+                var term = gradient[i];
+                term.Multiply(factor[i * gradient.Length + j]);
+                projection.Add(term);
+            }
+
+            var (significand, exponent) = projection.GetNormalizedSum();
+            norm.Add(new Scaled(significand, exponent));
+        }
+
+        return norm.Length.Restore();
+    }
+
     internal override double[] EstimateDifferences(Contrast? contrast, ReadOnlySpan<double> origins, Span<double> errors)
     {
         var coefficients = Coefficients.AsReadOnlySpan();

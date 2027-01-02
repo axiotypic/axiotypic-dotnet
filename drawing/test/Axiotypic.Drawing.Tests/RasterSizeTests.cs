@@ -173,6 +173,6 @@ public class RasterSizeTests
 
         Assert.Equal(0, allocated);
         Assert.Equal((4, 4), (size.Width, size.Height));
-        _ = Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(picture, cancellationToken: Token));
+        _ = Assert.Throws<RasterizationException>(() => Rasterizer.Render(picture, cancellationToken: Token));
     }
 }

@@ -10,7 +10,7 @@ on average. Group membership made a positive contribution in 71.8% of the draws.
 estimates the chance of success on one trial. The second tells us how often the group contribution pointed
 upward relative to the chosen reference group.
 
-Install the package in a C# or F# project. Version 0.26.0 and earlier do not include it.
+Install the package in a C# or F# project. Version 0.27.0 and earlier do not include it.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Bayesian
@@ -130,7 +130,7 @@ var result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, Pred
 var baseline = result.SummarizeBaseValue(row: 0);
 var prediction = result.SummarizePrediction(row: 0);
 Console.WriteLine($"Reference mean {baseline.Mean:P2}");
-Console.WriteLine($"Prediction {prediction.Mean:P2} (95% interval {prediction.Lower:P2} to {prediction.Upper:P2})");
+Console.WriteLine($"Prediction {prediction.Mean:P2} (central 95% interval {prediction.Lower:P2} to {prediction.Upper:P2})");
 Console.WriteLine("Signed contributions and central 95% intervals in percentage points");
 for (var i = 0; i < result.InputNames.Length; i++)
 {
@@ -169,7 +169,7 @@ let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, Pred
 let baseline = result.SummarizeBaseValue(0)
 let prediction = result.SummarizePrediction(0)
 printfn "Reference mean %.2f%%" (100. * baseline.Mean)
-printfn "Prediction %.2f%% (95%% interval %.2f%% to %.2f%%)"
+printfn "Prediction %.2f%% (central 95%% interval %.2f%% to %.2f%%)"
     (100. * prediction.Mean) (100. * prediction.Lower) (100. * prediction.Upper)
 printfn "Signed contributions and central 95%% intervals in percentage points"
 for i in 0 .. result.InputNames.Length - 1 do
@@ -208,6 +208,22 @@ contribution at each query, average those magnitudes within each draw, then summ
 run the signed mean for group was +4.13 percentage points. The mean magnitude was about 6.98 points because
 decreases also count toward the size of a change. The ranking reports 0.0697819 on the probability scale.
 Use `SummarizeContribution` for the direction at one query. `ContentOptions.MaxRows` limits the inputs displayed.
+
+`SummarizeMeanAbsoluteContribution` returns the same summary for one input before it is rounded, on the scale in
+`result.Scale`. The ranking always shows a central 95% interval. Pass another level to this method if you need one.
+
+```csharp
+var groupSize = result.SummarizeMeanAbsoluteContribution(result.InputNames.IndexOf("group"), level: 0.90);
+Console.WriteLine($"Group changes the prediction by {100 * groupSize.Mean:F2} percentage points on average");
+Console.WriteLine($"Central {groupSize.Level:P0} interval {100 * groupSize.Lower:F2} to {100 * groupSize.Upper:F2}");
+```
+
+```fsharp
+let groupPosition = result.InputNames.ToArray() |> Array.findIndex ((=) "group")
+let groupSize = result.SummarizeMeanAbsoluteContribution(groupPosition, level = 0.90)
+printfn "Group changes the prediction by %.2f percentage points on average" (100. * groupSize.Mean)
+printfn "Central %.0f%% interval %.2f to %.2f" (100. * groupSize.Level) (100. * groupSize.Lower) (100. * groupSize.Upper)
+```
 
 The credible intervals describe uncertainty in the chosen model output due to uncertainty in the coefficients.
 They exclude random variation in future observations. Exact enumeration removes the need to sample input
@@ -344,6 +360,7 @@ are supplied directly, so this example needs no sampler. Start a new program for
 
 The normalized weights are 1/4 and 3/4. The mean signed contribution is `(−2 + 3 × 4) / 4 = 2.5`, and
 `ProbabilityPositive` is 0.75. The mean absolute contribution in the printed ranking is `(2 + 3 × 4) / 4 = 3.5`.
+The absolute value comes first. Taking it after the average over draws would give 2.5.
 The starting value of 3 plus the signed mean of 2.5 gives the mean prediction of 5.5.
 
 ```csharp
@@ -367,10 +384,11 @@ var weights = Tensor.Create<double>([1, 3], [1, 2]);
 var result = PosteriorShap.ExactFromCoefficients(
     spec, beta, reference, query, PredictionScale.Mean, weights);
 var effect = result.SummarizeContribution(row: 0, input: 0, level: 0.5);
-System.Console.WriteLine($"Mean {effect.Mean}, interval [{effect.Lower}, {effect.Upper}]");
+System.Console.WriteLine($"Mean {effect.Mean}, {effect.IntervalKind} {effect.Level:P0} interval [{effect.Lower}, {effect.Upper}]");
 System.Console.WriteLine($"Probability of a positive contribution {effect.ProbabilityPositive:P0}"); // 75%
 System.Console.WriteLine(result.BaseValues[0, 1, 0] + result.Values[0, 1, 0, 0]); // Second draw, 3 + 4 = 7.
-System.Console.WriteLine(result); // Mean absolute contribution of x is 3.5.
+System.Console.WriteLine(result.SummarizeMeanAbsoluteContribution(input: 0).Mean); // (2 + 3 * 4) / 4 = 3.5
+System.Console.WriteLine(result); // The ranking shows the same 3.5 for x.
 ```
 
 In F#, `[| 1n; 2n; 2n |]` gives the tensor dimensions as native integers. It describes one chain, two draws
@@ -398,13 +416,15 @@ let beta = Tensor.Create([| 4.; -1.; 1.; 2. |], ReadOnlySpan<nativeint>([| 1n; 2
 let weights = Tensor.Create([| 1.; 3. |], ReadOnlySpan<nativeint>([| 1n; 2n |]))
 let result = PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean, weights)
 let effect = result.SummarizeContribution(0, 0, level = 0.5)
-printfn "Mean %g, interval [%g, %g]" effect.Mean effect.Lower effect.Upper
+printfn "Mean %g, %O %g%% interval [%g, %g]"
+    effect.Mean effect.IntervalKind (100. * effect.Level) effect.Lower effect.Upper
 let weight = result.Weights[ReadOnlySpan<nativeint>([| 0n; 1n |])]
 printfn "Second draw weight %g" weight // 0.75
 let start = result.BaseValues[ReadOnlySpan<nativeint>([| 0n; 1n; 0n |])]
 let change = result.Values[ReadOnlySpan<nativeint>([| 0n; 1n; 0n; 0n |])]
 printfn "%g" (start + change) // Second draw, 3 + 4 = 7.
-printfn "%O" result // Mean absolute contribution of x is 3.5.
+printfn "%g" (result.SummarizeMeanAbsoluteContribution 0).Mean // (2 + 3 * 4) / 4 = 3.5
+printfn "%O" result // The ranking shows the same 3.5 for x.
 ```
 
 The central 50% interval runs from the 25th to the 75th percentile. The cumulative weight reaches 25%
@@ -433,6 +453,12 @@ For a level strictly between 0 and 1, summaries use `QuantileMethod.InvertedCdf`
 and add their weights in order. Take the first value where the total reaches the requested probability. The calculation
 allows one step to the next larger floating-point number for rounding. If the upper probability rounds to one,
 the upper endpoint is the largest value with positive weight.
+
+Each summary records its `Level`, `IntervalKind` and `QuantileMethod`. The default level is 95%, while a summary of the
+draws in `Axiotypic.Statistics.Bayesian` has a default of 90%. To compare the two, pass the same level to both. If the
+draws carry weights, even equal ones, both then use the same rule. If they carry none, the other summary interpolates
+between draws, and its endpoints can be far from these with few draws or long tails. The ranking printed from the whole
+result always uses 95%. See [how the intervals compare][intervals].
 
 Rounding matters at a boundary. At the default level of 0.95, `(1 − level) / 2` is slightly above 0.025 in
 double precision. With 1,000 equally weighted draws the lower endpoint is the 26th sorted value.
@@ -479,6 +505,7 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#formulas-and-posterior-draws
 [script]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/PosteriorShap.fsx
+[intervals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#compare-intervals-from-different-operations
 [paired]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md#compare-two-contributions-in-f
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md
 [scales]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain

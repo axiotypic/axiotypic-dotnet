@@ -12,9 +12,10 @@ namespace Axiotypic.MachineLearning.MLNet;
 /// <remarks>
 /// An <see cref="IDataView"/> describes a table through its schema and supplies rows through a cursor.
 /// The adapter reads each feature vector in slot order. A slot is one position in that vector.
-/// Use the same order and units for training and prediction. Slot names are descriptive only.
-/// <para>Import <c>Axiotypic.MachineLearning.MLNet</c> to call <see cref="Fit{TModel}"/> and
-/// <see cref="Predict"/> as extension methods.</para>
+/// Use the same order and units for training and prediction. A model uses the slots by position, and the adapter
+/// ignores their names unless you bind the model to them with <see cref="WithFeatureNames"/>.
+/// <para>Import <c>Axiotypic.MachineLearning.MLNet</c> to call <see cref="Fit{TModel}"/>, <see cref="Predict"/>,
+/// <see cref="WithFeatureNames"/> and <see cref="WithSingleLabel"/> as extension methods.</para>
 /// </remarks>
 public static class DataViews
 {
@@ -25,19 +26,18 @@ public static class DataViews
     /// <param name="featureNames">One name per feature in column order, or null to omit the <c>SlotNames</c>
     /// annotation. Naming a slot does not create another column.</param>
     /// <returns>A view in matrix row order with fixed-length <see cref="double"/> vectors and, if supplied,
-    /// scalar <see cref="float"/> labels. Later changes to the inputs leave the view unchanged.</returns>
+    /// scalar <see cref="double"/> labels. Later changes to the inputs leave the view unchanged.</returns>
     /// <remarks>
-    /// The ML.NET regression evaluator expects single-precision labels. Converting a label can round it.
-    /// For example, 16,777,217 becomes 16,777,216. To train on the original double-precision targets, fit
-    /// the regressor directly on the matrix and target array.
+    /// The view keeps every feature and label without rounding, so a fit to it uses the same numbers as a fit to
+    /// the matrix and the array. ML.NET's own regression trainers and evaluator need single-precision labels.
+    /// Add them with <see cref="WithSingleLabel"/>.
     /// <para>The view can contain NaN or infinity. The adapter rejects these values when it reads the
     /// affected features or labels for regression.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="features"/> is null.</exception>
     /// <exception cref="ArgumentException">The input is not a matrix, has no columns or has the wrong number
     /// of labels or slot names.</exception>
-    /// <exception cref="OverflowException">A dimension or the element count exceeds <see cref="int.MaxValue"/>,
-    /// or a finite label would become infinite in single precision.</exception>
+    /// <exception cref="OverflowException">A dimension or the element count exceeds <see cref="int.MaxValue"/>.</exception>
     public static IDataView FromMatrix(Tensor<double> features, double[]? labels = null, string[]? featureNames = null)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -73,12 +73,75 @@ public static class DataViews
         ];
         if (labels is not null)
         {
-            var narrow = Array.ConvertAll(labels, ToSingle);
-            columns.Add(ArrayColumn.Create("Label", NumberDataViewType.Single,
-                (int row, ref float value) => value = narrow[row]));
+            double[] targets = [.. labels];
+            columns.Add(ArrayColumn.Create("Label", NumberDataViewType.Double,
+                (int row, ref double value) => value = targets[row]));
         }
 
         return new ArrayDataView(rows, columns);
+    }
+
+    /// <summary>Adds a single-precision copy of a label, which ML.NET needs to evaluate a regression.</summary>
+    /// <param name="view">A view with the label. It can already hold scores.</param>
+    /// <param name="label">Name of a scalar Single or Double column.</param>
+    /// <param name="output">Name of the new Single column. If the view has a column with this name, the new column
+    /// takes the name in lookups.</param>
+    /// <returns>The input view with the new column after its own. The original label keeps its type and values.</returns>
+    /// <remarks>
+    /// The conversion rounds to the nearest <see cref="float"/>, which holds about seven significant decimal digits.
+    /// For example, 16,777,217 becomes 16,777,216. Train on the original column, and give only the evaluator
+    /// the new one. To evaluate without rounding, use <see cref="Metrics"/> with the original targets and the results
+    /// of <see cref="Predict"/>.
+    /// <para>The conversion happens when a cursor reads the column. That read throws <see cref="OverflowException"/>
+    /// if a finite label would become infinite. NaN and infinity stay as they are.</para>
+    /// </remarks>
+    /// <example>
+    /// The model predicts 16,777,216, which is one less than the target. The evaluator cannot see the difference.
+    /// <code>
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.MLNet;
+    /// using Microsoft.ML;
+    ///
+    /// var x = Tensor.Create&lt;double&gt;([1], [1, 1]);
+    /// var model = Regressors.Mean().Fit(DataViews.FromMatrix(x, [16_777_216]));
+    /// var test = DataViews.FromMatrix(x, [16_777_217]);
+    /// var scored = new ScoredDataView(test, model).WithSingleLabel();
+    /// var rounded = new MLContext().Regression.Evaluate(scored, labelColumnName: "SingleLabel").MeanAbsoluteError; // 0
+    /// var exact = Metrics.MeanAbsoluteError([16_777_217], model.Predict(test)); // 1
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The view or a column name is null.</exception>
+    /// <exception cref="ArgumentException">The label column is missing, has the wrong type or holds keys, or
+    /// <paramref name="output"/> is empty.</exception>
+    public static IDataView WithSingleLabel(this IDataView view, string label = "Label", string output = "SingleLabel")
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        ArgumentException.ThrowIfNullOrEmpty(output);
+        var column = Columns.Find(view.Schema, label);
+        Columns.CheckNumber(column, nameof(label));
+        return new SingleLabelView(view, column, output);
+    }
+
+    /// <summary>Binds a fitted model to the slot names of its training view.</summary>
+    /// <param name="model">A model fitted to <paramref name="view"/>.</param>
+    /// <param name="view">The training view. Only its schema is read.</param>
+    /// <param name="features">Name of the feature column used for training.</param>
+    /// <returns>The model with its feature names. Before it scores a view, the adapter requires the same slot names in
+    /// the same order.</returns>
+    /// <remarks>If you load a model without its training view, give the names to the constructor of
+    /// <see cref="NamedRegressionModel"/>.</remarks>
+    /// <exception cref="ArgumentNullException">The model, view or column name is null.</exception>
+    /// <exception cref="ArgumentException">The feature column is missing, has the wrong type or has a different width
+    /// from the model. Or it has no slot names, or a name is empty or repeated. Or the model is already bound to other
+    /// names or another order.</exception>
+    public static NamedRegressionModel WithFeatureNames(this IRegressionModel model, IDataView view, string features = "Features")
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(view);
+        var column = Columns.Find(view.Schema, features);
+        CheckWidth(model, FeatureReader.CheckWidth(column), features);
+        return new NamedRegressionModel(model, NamedRegressionModel.ReadNames(column, nameof(features)), nameof(features));
     }
 
     /// <summary>Reads a training view once and fits an Axiotypic regressor to the collected rows.</summary>
@@ -148,13 +211,15 @@ public static class DataViews
     /// <returns>A new array of predictions in cursor order, empty if the view has no rows.</returns>
     /// <remarks>
     /// The batch size limits the input buffer. The output still grows with the number of rows.
+    /// A <see cref="NamedRegressionModel"/> also requires matching slot names, which the adapter checks before the first row.
+    /// Any other model uses the slots by position.
     /// To keep the other columns and read predictions as single-precision ML.NET scores, use
     /// <see cref="ScoredDataView"/>. To process and discard batches yourself, use <see cref="DataViewBatchReader"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The model, view or feature column name is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="batchRows"/> is less than one.</exception>
     /// <exception cref="ArgumentException">The feature column is missing, has the wrong type or has a
-    /// different width from the model.</exception>
+    /// different width from the model, or its slot names do not match those of a <see cref="NamedRegressionModel"/>.</exception>
     /// <exception cref="InvalidDataException">A feature is nonfinite or a row has the wrong vector length.</exception>
     /// <exception cref="OverflowException">The buffer or result exceeds the indexing range of an array,
     /// or a prediction is outside the finite double range.</exception>
@@ -175,7 +240,14 @@ public static class DataViews
         return [.. scores];
     }
 
-    internal static void CheckWidth(IRegressionModel model, int width, string features)
+    /// <summary>Checks the width of a feature column and, if the model has feature names, the slot names.</summary>
+    internal static void CheckFeatures(IRegressionModel model, DataViewSchema.Column column, string parameterName = "features")
+    {
+        CheckWidth(model, FeatureReader.CheckWidth(column, parameterName), column.Name);
+        (model as NamedRegressionModel)?.CheckNames(column, parameterName);
+    }
+
+    private static void CheckWidth(IRegressionModel model, int width, string features)
     {
         if (model.FeatureCount != width)
         {

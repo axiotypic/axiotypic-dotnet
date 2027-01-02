@@ -1,5 +1,10 @@
 #nullable enable
 *REMOVED*Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume!
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, decimal>! selector) -> decimal
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, double>! selector) -> double
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, float>! selector) -> float
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, int>! selector) -> double
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, long>! selector) -> double
 static Axiotypic.Values.ValueParser.Parse<TValue>(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> TValue
 static Axiotypic.Values.ValueParser.Parse<TValue>(string! s, System.IFormatProvider? provider) -> TValue
 static Axiotypic.Values.ValueParser.TryParse<TValue>(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out TValue result) -> bool
@@ -18,6 +23,7 @@ Axiotypic.Values.AlphaCode.IsInitialized.get -> bool
 Axiotypic.Values.AlphaNumericCode.IsInitialized.get -> bool
 Axiotypic.Values.Code.IsEmpty.get -> bool
 Axiotypic.Values.ContainsPattern.IsInitialized.get -> bool
+Axiotypic.Values.DateMonthOnly.DateMonthOnly(int year, int month) -> void
 Axiotypic.Values.EmailAddress.IsEmpty.get -> bool
 Axiotypic.Values.Etag.IsInitialized.get -> bool
 Axiotypic.Values.Identifier.IsInitialized.get -> bool
@@ -25,6 +31,7 @@ Axiotypic.Values.Label.IsInitialized.get -> bool
 Axiotypic.Values.LikePattern.IsEmpty.get -> bool
 Axiotypic.Values.Tag.IsInitialized.get -> bool
 Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume?
+Axiotypic.Values.YearDate.FullDate.get -> System.DateOnly?
 override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
 override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
@@ -54,6 +61,22 @@ static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Unit
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+Axiotypic.Values.Units.Length.GetValueIn(Axiotypic.Values.Units.UnitOfLength! unit) -> double
+Axiotypic.Values.Units.Mass.GetValueIn(Axiotypic.Values.Units.UnitOfMass! unit) -> double
+Axiotypic.Values.Units.Volume.GetValueIn(Axiotypic.Values.Units.UnitOfVolume! unit) -> double
+static Axiotypic.Values.Units.Length.From(double amount, Axiotypic.Values.Units.UnitOfLength! unit) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.FromKilometers(double km) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Mass.From(double amount, Axiotypic.Values.Units.UnitOfMass! unit) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.FromMilligrams(double mg) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.FromOunces(double oz) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.FromPounds(double lb) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Volume.From(double amount, Axiotypic.Values.Units.UnitOfVolume! unit) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromCubicCentimeters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromCubicMeters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromCubicMillimeters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromLiters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromMicroliters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromMilliliters(double amount) -> Axiotypic.Values.Units.Volume
 *REMOVED*Axiotypic.Values.ValueExtensions
 *REMOVED*static Axiotypic.Values.ValueCollectionExtensions.Count<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> int
 *REMOVED*static Axiotypic.Values.ValueCollectionExtensions.ToPrimitiveArray<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> T[]!

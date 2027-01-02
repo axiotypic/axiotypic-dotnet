@@ -41,13 +41,15 @@ internal sealed partial class MixedDesign
     // The largest standard deviation at the points that cover all sizes, relative to the smallest one in a ladder.
     private const double SpreadRange = 1e5;
 
+    // The number of these points. If a term has correlations, many of the best points lead to the same peak. So a smaller set finds
+    // more peaks for the same number of climbs.
+    private const int SpreadPoints = 100;
+    private const int CorrelatedSpreadPoints = 20;
+
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
         // The local column that the row of L multiplies.
         public required double[] Values { get; init; }
-
-        // The sign that an entry of L changes by if the diagonal of R becomes positive.
-        public double Sign { get; init; } = 1;
     }
 
     private readonly Entry[] _entries;
@@ -118,8 +120,7 @@ internal sealed partial class MixedDesign
                 var first = block.Covariance == Covariance.Diagonal ? j : 0;
                 for (var k = first; k <= j; k++)
                 {
-                    var sign = basis.R is { } r ? Math.CopySign(1, r[j * q + j]) * Math.CopySign(1, r[k * q + k]) : 1;
-                    entries.Add(new(block, j, k, slot + k) { Values = values, Sign = sign });
+                    entries.Add(new(block, j, k, slot + k) { Values = values });
                 }
 
                 for (var i = 0; i < n; i++)
@@ -162,28 +163,44 @@ internal sealed partial class MixedDesign
 
     // Points where the columns of one term have correlations close to 1 or -1, and the other terms are small. The order of the rows
     // decides the signs of the orthonormal columns. So for two or three columns, use every pattern of signs. Then a change of sign
-    // only changes the order of the points. The number of patterns doubles with each column. For a larger term, use only the
-    // pattern with equal signs, and those where one column after the first differs. They still give each two columns both signs.
-    internal IEnumerable<double[]> Correlated()
+    // only changes the order of the points. The number of patterns doubles with each column. For a larger term, choose the better
+    // sign of each column in turn. Use only this pattern, and those where one column after the first differs from it. They still
+    // give each two columns both signs, and a change of sign leads to the same points of the model.
+    internal IEnumerable<double[]> Correlated(Func<double[], double> evaluate)
     {
         foreach (var (first, order) in FactorBlocks.Where(block => block.Order > 1))
         {
-            // The column whose sign differs from all others, or -1 if none does.
+            // The column whose sign differs from the pattern, or -1 if none does. A pattern and its opposite are the same point. So for
+            // the first column, change all others instead.
             var differing = Enumerable.Range(1, order - 1).Prepend(-1);
+            double[][] patterns = [.. s_correlatedEffects.Select(size => Pattern(first, order, size))];
             foreach (var column in order == 3 ? differing.Append(0) : differing)
             {
-                foreach (var size in s_correlatedEffects)
+                foreach (var pattern in patterns)
                 {
-                    var point = Uncorrelated(s_rungs[0]);
-                    for (var j = 0; j < order; j++)
+                    double[] point = [.. pattern];
+                    for (var j = 1; j < order; j++)
                     {
-                        // A pattern and its opposite are the same point, so the first column always has a positive sign.
-                        point[first + Packed(j, 0)] = j > 0 && (column == j || column == 0) ? -size : size;
+                        if (column == j || column == 0)
+                        {
+                            point[first + Packed(j, 0)] *= -1;
+                        }
                     }
 
                     yield return point;
                 }
             }
+        }
+
+        double[] Pattern(int first, int order, double size)
+        {
+            var point = Uncorrelated(s_rungs[0]);
+            for (var j = 0; j < order; j++)
+            {
+                point[first + Packed(j, 0)] = size;
+            }
+
+            return order > 3 ? ChooseSigns(point, evaluate).Point : point;
         }
     }
 
@@ -236,9 +253,9 @@ internal sealed partial class MixedDesign
     // Points that cover the sizes of all entries of the factors evenly, on a log scale, and both signs of those off the diagonal. Each
     // coordinate grows by a fixed step and keeps only its fraction. The steps are powers of 1 / g, where g solves
     // g^(d + 1) = g + 1 for d coordinates. Martin Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences" (2018).
-    // An entry and its opposite are not both there. So remove the signs of the orthonormal columns, which the order of the rows decides.
-    internal IEnumerable<double[]> Spread(int count)
+    internal IEnumerable<double[]> Spread()
     {
+        var count = FactorBlocks.Any(block => block.Order > 1) ? CorrelatedSpreadPoints : SpreadPoints;
         var ratio = 2.0;
         for (var k = 0; k < 50; k++)
         {
@@ -252,13 +269,48 @@ internal sealed partial class MixedDesign
             {
                 var place = (0.5 + k * Math.Pow(ratio, -(j + 1))) % 1;
                 point[j] = _entries[j].Row == _entries[j].Column ? Size(place)
-                    : _entries[j].Sign * (place < 0.5 ? -Size(1 - 2 * place) : Size(2 * place - 1));
+                    : place < 0.5 ? -Size(1 - 2 * place) : Size(2 * place - 1);
             }
 
             yield return point;
         }
 
         static double Size(double place) => s_rungs[0] * Math.Pow(SpreadRange, place);
+    }
+
+    // The point with the better sign for each column, and its value there. A lower value is better. If a column changes its sign, so do
+    // its covariances. The order of the rows can do this to an orthonormal column. So try both signs of each column after the first in
+    // turn, while the later ones have no covariances yet. Each column adds two evaluations. To try all combinations would double them.
+    internal (double[] Point, double Value) ChooseSigns(double[] point, Func<double[], double> evaluate)
+    {
+        double[] chosen = [.. point.Select((size, j) => Diagonal(j) == j ? size : 0)];
+        double? value = null;
+        foreach (var (first, order) in FactorBlocks)
+        {
+            var signs = new double[order];
+            signs[0] = 1;
+            for (var column = 1; column < order; column++)
+            {
+                var (same, opposite) = (WithColumn(column, 1), WithColumn(column, -1));
+                var (valueOfSame, valueOfOpposite) = (evaluate(same), evaluate(opposite));
+                (chosen, value, signs[column]) = valueOfSame <= valueOfOpposite || !double.IsFinite(valueOfOpposite)
+                    ? (same, valueOfSame, 1) : (opposite, valueOfOpposite, -1);
+            }
+
+            double[] WithColumn(int column, double sign)
+            {
+                double[] next = [.. chosen];
+                for (var k = 0; k < column; k++)
+                {
+                    var j = first + Packed(column, k);
+                    next[j] = sign * signs[k] * point[j];
+                }
+
+                return next;
+            }
+        }
+
+        return (chosen, value ?? evaluate(chosen));
     }
 
     // A point whose group effects all have this size, or only those of one term. The others are then small, unless they have a size.

@@ -10,7 +10,11 @@ public closed class Block // F# ignores closed, so the constructor stays private
     {
     }
 
-    /// <summary>Writes the block with a <see cref="TextContentWriter"/>, in the invariant culture.</summary>
+    /// <summary>Writes the block with a <see cref="TextContentWriter"/> that has the default options.</summary>
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    /// <remarks>
+    /// Text that is already in the block stays as it is, so a number keeps the culture that it was made in. The invariant culture
+    /// applies only to the counts that the writer adds, such as the number of rows that a table leaves out.
+    /// </remarks>
     public sealed override string ToString() => TextContentWriter.RenderBlocks([this]);
 }

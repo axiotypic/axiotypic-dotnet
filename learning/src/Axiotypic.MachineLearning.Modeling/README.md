@@ -181,7 +181,7 @@ var keys = location.Levels.Keys; // A, B
 ```fsharp
 let duration = encoder.Features[0] :?> FittedNumericFeature
 let fill = duration.FillValue // 1 hour
-let scale = duration.Standardizer.Scales[0] // about 0.894 hours
+let scale = (nonNull duration.Standardizer).Scales[0] // about 0.894 hours
 
 let siteColumn = encoder.Schema.Columns[1]
 let location = encoder.Features[siteColumn.TermId] :?> FittedTreatmentFeature
@@ -526,14 +526,30 @@ choice. To get one classifier to use, call `SelectThreshold` on all the visits.
 
 ```csharp
 var chosen = FrameValidation.SelectThreshold(candidates, history, missed, byPerson, search, splitKey: person);
-var chance = chosen.ProbabilityModel.PredictProbabilities(next);
-var call = chosen.PredictLabels(next);
+double[] chance = chosen.PredictProbabilities(next); // about 0.343
+double[] call = chosen.PredictLabels(next); // 1
+
+using var chosenFile = new System.IO.MemoryStream();
+chosen.Save(chosenFile);
+chosenFile.Position = 0;
+var loadedChoice = FittedFrameLogistic.Load(chosenFile);
+double[] laterChance = loadedChoice.PredictProbabilities(next); // the same probability
+double[] laterCall = loadedChoice.PredictLabels(next); // 1
 ```
 
 ```fsharp
 let chosen = FrameValidation.SelectThreshold(candidates, history, missed, byPerson, search, splitKey = person)
-let chance = chosen.ProbabilityModel.PredictProbabilities next
-let call = chosen.PredictLabels next
+let chance = chosen.PredictProbabilities next // about 0.343
+let call = chosen.PredictLabels next // 1
+
+let loadedChoice =
+    use file = new System.IO.MemoryStream()
+    chosen.Save file
+    file.Position <- 0L
+    FittedFrameLogistic.Load file
+
+let laterChance = loadedChoice.PredictProbabilities next // the same probability
+let laterCall = loadedChoice.PredictLabels next // 1
 ```
 
 Both penalties reach a cost of 1 on the pooled probabilities, so the first in the list wins. Its threshold is about
@@ -541,9 +557,11 @@ Both penalties reach a cost of 1 on the pooled probabilities, so the first in th
 
 `next` is the visit from the [yes-or-no example](#predict-a-yes-or-no-outcome), with a new site and no duration. Its
 probability of a missed visit is about 0.343. That is above 0.268, so the chosen rule gives label 1 and the clinic
-phones. The classifier in `chosen.ProbabilityModel` keeps the rule of its plan. Its own `PredictLabels` uses 0.5 and
-gives label 0. Call `PredictLabels` and `Save` on `chosen` to use the chosen rule. `FittedFrameLogistic.Load` reads the
-saved file and restores that rule.
+phones. Call `PredictProbabilities`, `PredictLabels` and `Save` on `chosen`, so that the labels and the saved file use the
+chosen rule. `FittedFrameLogistic.Load` reads the file and restores that rule.
+
+To inspect the fitted classifier, read `chosen.ProbabilityModel`. It gives the same probabilities but keeps the rule of
+its plan. Its own `PredictLabels` uses 0.5 and gives label 0, and a file from its own `Save` does the same.
 
 List the plans in order of preference, because the first one wins a tie. They can differ in their columns as well as
 their penalty, but must share both labels. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the decisions.
@@ -1056,6 +1074,21 @@ Here `46.67 + 18.28 + 5.05 = 70`. Each contribution is a change in probability. 
 Use `result.GetValues(i)` to inspect the signs for query row `i` in `result.InputNames` order. Printing
 `result` instead ranks the inputs by their mean absolute contribution across all the queries. Opposite
 signs count toward the ranking without canceling each other.
+
+To read a number from the ranking before it is rounded, call `GetMeanAbsoluteContribution` with the position of the
+input in `InputNames`. `Scale` says what it measures. Here it is a probability, so multiply by 100 for percentage
+points. With one query, the value is the size of that query's contribution.
+
+```csharp
+var ageSize = result.GetMeanAbsoluteContribution(result.InputNames.IndexOf("age"));
+Console.WriteLine($"age {ageSize:F4} on the {result.Scale} scale"); // 0.1828, or 18.28 percentage points
+```
+
+```fsharp
+let agePosition = result.InputNames.ToArray() |> Array.findIndex ((=) "age")
+let ageSize = result.GetMeanAbsoluteContribution agePosition
+printfn "age %.4f on the %O scale" ageSize result.Scale // 0.1828, or 18.28 percentage points
+```
 
 The comparison can combine inputs rarely seen together in real data. If you use only the three rows in group B as the
 reference, the starting probability is 50%. The group never changes in that comparison, so its contribution is zero. The

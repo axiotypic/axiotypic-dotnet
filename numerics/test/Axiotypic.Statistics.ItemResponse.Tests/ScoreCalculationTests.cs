@@ -317,14 +317,40 @@ public sealed class ScoreCalculationTests
     [InlineData(ScoreMethod.MaximumLikelihood)]
     public void CancelingDuringTheScoringStopsIt(ScoreMethod method)
     {
-        // Scoring this many people takes far longer than the wait.
         var bank = CreateBank(4);
-        var answers = bank.Simulate(people: 400_000, seed: 1, maxDegreeOfParallelism: 4, cancellationToken: Token);
-        var token = Canceler.CancelAfter(milliseconds: 20);
+        var answers = bank.Simulate(people: 4, seed: 1, cancellationToken: Token);
+        using var source = new CancellationTokenSource();
+        var started = new List<int>();
 
-        var thrown = Assert.ThrowsAny<OperationCanceledException>(() => bank.Score(answers, method, token));
+        var thrown = Assert.Throws<OperationCanceledException>(() => bank.ScoreWith(person =>
+        {
+            started.Add(person);
+            if (person == 1)
+            {
+                source.Cancel();
+            }
+        }, answers, method, source.Token));
 
-        Assert.Equal(token, thrown.CancellationToken);
+        Assert.Equal(source.Token, thrown.CancellationToken);
+        Assert.Equal([0, 1], started);
+    }
+
+    [Theory]
+    [InlineData(ScoreMethod.PosteriorMean)]
+    [InlineData(ScoreMethod.PosteriorMode)]
+    [InlineData(ScoreMethod.WeightedLikelihood)]
+    public void CancelingDuringTheLastPersonStopsTheScoring(ScoreMethod method)
+    {
+        // No check between people is left, so the calculation for this person has to stop. Maximum likelihood has no check there.
+        // A single normal curve has its mode without a search, so the prior is a mixture.
+        var bank = CreateBank(4).WithPrior(AbilityPrior.Mixture([1, 1], [-1, 1], [0.5, 0.5]));
+        var answers = bank.Simulate(people: 1, seed: 1, cancellationToken: Token);
+        using var source = new CancellationTokenSource();
+
+        var thrown = Assert.Throws<OperationCanceledException>(
+            () => bank.ScoreWith(_ => source.Cancel(), answers, method, source.Token));
+
+        Assert.Equal(source.Token, thrown.CancellationToken);
     }
 
     private static ItemBank CreateBank(int count) => ItemBank.FromDifficulty(

@@ -39,19 +39,26 @@ public readonly record struct Length
     public UnitOfLength Units => UnitOfLength.Millimeter;
 
     /// <summary>
-    /// Returns the length expressed in the given <paramref name="unitOfLength"/>.
+    /// Returns the amount of this length in the given <paramref name="unit"/>. The result is a number, not a
+    /// <see cref="Length"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unit"/> is <see langword="null"/>.</exception>
+    public double GetValueIn(UnitOfLength unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+
+        return unit == UnitOfLength.Millimeter ? Amount : Amount / unit.BaseUnits;
+    }
+
+    /// <summary>
+    /// Returns the length expressed in the given <paramref name="unitOfLength"/>, as <see cref="GetValueIn"/> does.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="unitOfLength"/> is <see langword="null"/>.</exception>
     public double ConvertValueTo(UnitOfLength unitOfLength)
     {
         ArgumentNullException.ThrowIfNull(unitOfLength);
 
-        if (unitOfLength == UnitOfLength.Millimeter)
-        {
-            return Amount;
-        }
-
-        return Amount / unitOfLength.BaseUnits;
+        return GetValueIn(unitOfLength);
     }
 
     /// <summary>
@@ -62,17 +69,17 @@ public readonly record struct Length
     /// <summary>
     /// Gets the length in centimeters.
     /// </summary>
-    public double Centimeters => ConvertValueTo(UnitOfLength.Centimeter);
+    public double Centimeters => GetValueIn(UnitOfLength.Centimeter);
 
     /// <summary>
     /// Gets the length in meters.
     /// </summary>
-    public double Meters => ConvertValueTo(UnitOfLength.Meter);
+    public double Meters => GetValueIn(UnitOfLength.Meter);
 
     /// <summary>
     /// Gets the length in kilometers.
     /// </summary>
-    public double Kilometers => ConvertValueTo(UnitOfLength.Kilometer);
+    public double Kilometers => GetValueIn(UnitOfLength.Kilometer);
 
     /// <summary>
     /// A <see cref="Length"/> of zero millimeters.
@@ -107,10 +114,32 @@ public readonly record struct Length
     }
 
     /// <summary>
+    /// Creates a <see cref="Length"/> from a value in kilometers.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in millimeters.</exception>
+    public static Length FromKilometers(double km)
+    {
+        return new Length(QuantityAmount.ToBaseUnits(km, UnitOfLength.Kilometer.BaseUnits));
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Length"/> from an amount in the given <paramref name="unit"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unit"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in millimeters.</exception>
+    public static Length From(double amount, UnitOfLength unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+
+        return new Length(QuantityAmount.ToBaseUnits(amount, unit.BaseUnits));
+    }
+
+    /// <summary>
     /// Attempts to parse a string of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;"
     /// (for example, "5 cm") into a <see cref="Length"/>.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Length)" path="/remarks"/>
     public static bool TryParse([NotNullWhen(true)] string? value, out Length length)
     {
         return TryParse(value, null, out length);
@@ -121,6 +150,11 @@ public readonly record struct Length
     /// (for example, "5 cm") into a <see cref="Length"/> using <paramref name="formatProvider"/>.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Digits can be grouped only where the culture groups them. In en-US, "1,250.5 m" is read, and "2,5 m" is refused
+    /// because it probably has a decimal comma. "2,500 m" is read as 2500, even if the writer meant 2.5, so give the
+    /// culture of the person who wrote the text.
+    /// </remarks>
     public static bool TryParse([NotNullWhen(true)] string? value, IFormatProvider? formatProvider, out Length length)
     {
         return TryParse(value, QuantityText.DisplayStyle, formatProvider, out length);
@@ -173,7 +207,7 @@ public readonly record struct Length
     {
         ArgumentNullException.ThrowIfNull(unitOfLength);
 
-        return ConvertValueTo(unitOfLength).ToString(format, formatProvider) + " " + unitOfLength.Abbreviation;
+        return GetValueIn(unitOfLength).ToString(format, formatProvider) + " " + unitOfLength.Abbreviation;
     }
 
     /// <inheritdoc/>

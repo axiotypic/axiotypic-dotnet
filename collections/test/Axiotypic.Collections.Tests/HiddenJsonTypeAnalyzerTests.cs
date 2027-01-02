@@ -26,7 +26,7 @@ public class HiddenJsonTypeAnalyzerTests
         public sealed record Line(int Id);
         public enum Color { Red, Green }
         public readonly record struct Code(string Text);
-        public sealed record Page(ReadOnlyValueCollection<Line> Lines);
+        public sealed record Page(ReadOnlyValueList<Line> Lines);
 
         [JsonConverter(typeof(JsonKeyedValueCollectionConverter<Lines, Code, Line>))]
         public sealed class Lines : ReadOnlyKeyedValueCollection<Code, Line>
@@ -74,14 +74,14 @@ public class HiddenJsonTypeAnalyzerTests
             .GetType("System.Text.Json.SourceGeneration.JsonSourceGenerator", throwOnError: true)!)!).AsSourceGenerator();
 
     [Theory]
-    [InlineData("ReadOnlyValueCollection<Line>", "Line")]
-    [InlineData("ReadOnlyValueCollection<Line?>", "Line")]
+    [InlineData("ReadOnlyValueList<Line>", "Line")]
+    [InlineData("ReadOnlyValueList<Line?>", "Line")]
     [InlineData("ReadOnlyValueSet<Color>", "Color")]
     [InlineData("ReadOnlyValueDictionary<string, Line>", "Line")]
     [InlineData("ReadOnlySortedValueDictionary<Color, Line>", "Color", "Line")]
-    [InlineData("ReadOnlyValueCollection<Line[]>", "Line[]")]
-    [InlineData("ReadOnlyValueCollection<List<string?>>", "List<string>")]
-    [InlineData("ReadOnlyValueCollection<(int Page, Line Line)>", "(int, Line)")]
+    [InlineData("ReadOnlyValueList<Line[]>", "Line[]")]
+    [InlineData("ReadOnlyValueList<List<string?>>", "List<string>")]
+    [InlineData("ReadOnlyValueList<(int Page, Line Line)>", "(int, Line)")]
     public async Task WarnsAboutEachTypeThatACollectionHides(string collection, params string[] hidden)
     {
         Assert.Equal(hidden, await HiddenTypesAsync($$"""
@@ -95,8 +95,8 @@ public class HiddenJsonTypeAnalyzerTests
     [Fact]
     public async Task WarnsAboutACollectionInACollectionAndItsItemsTogether()
     {
-        Assert.Equal(["Line", "ReadOnlyValueCollection<Line>"], await HiddenTypesAsync("""
-            [JsonSerializable(typeof(ReadOnlyValueDictionary<string, ReadOnlyValueCollection<Line>>))]
+        Assert.Equal(["Line", "ReadOnlyValueList<Line>"], await HiddenTypesAsync("""
+            [JsonSerializable(typeof(ReadOnlyValueDictionary<string, ReadOnlyValueList<Line>>))]
             internal sealed partial class GroupContext : JsonSerializerContext;
             """));
     }
@@ -115,7 +115,7 @@ public class HiddenJsonTypeAnalyzerTests
     [InlineData("Spans", "(int Start, int End)")]
     [InlineData("SpanLists", "List<(int Start, int End)>")]
     [InlineData("OptionalLines", "Line")]
-    [InlineData("ReadOnlyValueCollection<(int Start, int End)>", "(int, int)")]
+    [InlineData("ReadOnlyValueList<(int Start, int End)>", "(int, int)")]
     [InlineData("ReadOnlyValueSet<Color?>", "Color?")]
     public async Task TheEntryThatAWarningNamesClearsIt(string collection, string item)
     {
@@ -132,16 +132,16 @@ public class HiddenJsonTypeAnalyzerTests
     [InlineData("[JsonSerializable(typeof(Page))] [JsonSerializable(typeof(Line))]")]
     [InlineData("[JsonSerializable(typeof(Page))] [JsonSerializable(typeof(List<Line>))]")]
     [InlineData("[JsonSerializable(typeof(ReadOnlyValueDictionary<string, int>))]")]
-    [InlineData("[JsonSerializable(typeof(ReadOnlyValueCollection<byte[]>))]")]
+    [InlineData("[JsonSerializable(typeof(ReadOnlyValueList<byte[]>))]")]
     [InlineData("[JsonSerializable(typeof(Ignored))]")]
-    [InlineData("[JsonSerializable(typeof(ValueCollection<Line>))]")]
+    [InlineData("[JsonSerializable(typeof(ValueList<Line>))]")]
     public async Task AcceptsAContextThatNeedsNoOtherEntry(string entries)
     {
         Assert.Empty(await HiddenTypesAsync($$"""
             public sealed class Ignored
             {
                 [JsonIgnore]
-                public ReadOnlyValueCollection<Line> Lines { get; set; } = [];
+                public ReadOnlyValueList<Line> Lines { get; set; } = [];
             }
 
             {{entries}}
@@ -161,7 +161,7 @@ public class HiddenJsonTypeAnalyzerTests
             internal sealed partial class LineContext : JsonSerializerContext;
             """));
 
-        Assert.Equal("'PageContext' includes 'ReadOnlyValueCollection<Line>' but not 'Line', which the collection's " +
+        Assert.Equal("'PageContext' includes 'ReadOnlyValueList<Line>' but not 'Line', which the collection's " +
             "converter hides from the JSON source generator. Add [JsonSerializable(typeof(Line))].",
             warning.GetMessage(CultureInfo.InvariantCulture));
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
@@ -173,37 +173,70 @@ public class HiddenJsonTypeAnalyzerTests
     public async Task WarnsAgainWhenAnEntryLeadsToAnotherCollection()
     {
         const string Context = "internal sealed partial class BookContext : JsonSerializerContext;";
-        const string Book = "[JsonSerializable(typeof(ReadOnlyValueCollection<Page>))]\n";
+        const string Book = "[JsonSerializable(typeof(ReadOnlyValueList<Page>))]\n";
 
         Assert.Equal(["Page"], await HiddenTypesAsync(Book + Context));
         Assert.Equal(["Line"], await HiddenTypesAsync(Book + "[JsonSerializable(typeof(Page))]\n" + Context));
     }
 
-    public static TheoryData<Type> ItemTypes()
+    // System.Text.Json has a converter for each of these, but the library leaves them to the caller's context.
+    private static readonly Type[] s_undescribed =
+    [
+        typeof(JsonNode), typeof(JsonArray), typeof(JsonObject), typeof(JsonValue), typeof(JsonDocument),
+        typeof(Memory<byte>), typeof(ReadOnlyMemory<byte>)
+    ];
+
+    // The described types come from System.Text.Json, not from the library or the analyzer. A type that both leave out
+    // then fails, and so does one that a later .NET adds. Another test covers object.
+    public static TheoryData<Type, bool> ItemTypes()
     {
-        var builtIn = typeof(ReadOnlyValueCollection<>).Assembly
-            .GetType("Axiotypic.Collections.Generic.CollectionJsonContext", throwOnError: true)!
-            .GetCustomAttributesData().Where(static a => a.AttributeType == typeof(JsonSerializableAttribute))
-            .Select(static a => (Type)a.ConstructorArguments[0].Value!).ToArray();
-        var nullable = builtIn.Where(static type => type.IsValueType)
+        var described = typeof(JsonMetadataServices).GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(static property => property.Name.EndsWith("Converter", StringComparison.Ordinal))
+            .Select(static property => property.PropertyType.GenericTypeArguments[0])
+            .Except([.. s_undescribed, typeof(object)]).ToArray();
+        var nullable = described.Where(static type => type.IsValueType)
             .Select(static type => typeof(Nullable<>).MakeGenericType(type));
-        return [.. builtIn, .. nullable, typeof(object), typeof(nint), typeof(char[]), typeof(JsonNode),
-            typeof(JsonDocument), typeof(DayOfWeek), typeof(int[]), typeof(ReadOnlyMemory<byte>)];
+        Type[] undescribed = [.. s_undescribed, typeof(nint), typeof(char[]), typeof(DayOfWeek), typeof(int[])];
+        return [.. described.Concat(nullable).Select(static type => (type, true)), .. undescribed.Select(static type => (type, false))];
     }
 
     [Theory]
     [MemberData(nameof(ItemTypes))]
-    public async Task WarnsOnlyWhereTheLibraryHasNoMetadataOfItsOwn(Type item)
+    public async Task OnlyATypeThatTheLibraryDoesNotDescribeNeedsAnEntry(Type item, bool described)
     {
         ArgumentNullException.ThrowIfNull(item);
         var warnings = await AnalyzeAsync($$"""
-            [JsonSerializable(typeof(ReadOnlyValueCollection<{{Name(item)}}>))]
+            [JsonSerializable(typeof(ReadOnlyValueList<{{Name(item)}}>))]
             internal sealed partial class ItemContext : JsonSerializerContext;
             """);
         var needsNoEntry = typeof(HiddenJsonTypeAnalyzerTests).GetMethod(nameof(NeedsNoEntry), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(item).CreateDelegate<Func<bool>>();
 
-        Assert.Equal(needsNoEntry(), warnings.Count == 0);
+        Assert.Equal(described, needsNoEntry());
+        Assert.Equal(described, warnings.Count == 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadingAnObjectNeedsAnEntryThatNoWarningNames(bool describe)
+    {
+        var missing = CreateOptions(ObjectItemJsonContext.Default);
+        var listed = CreateOptions(ListedObjectItemJsonContext.Default);
+
+        var error = Assert.Throws<NotSupportedException>(() => JsonSerializer.Deserialize<ReadOnlyValueList<object>>("[1]", missing));
+        Assert.Contains("'System.Object'", error.Message, StringComparison.Ordinal);
+        var item = Assert.Single(JsonSerializer.Deserialize<ReadOnlyValueList<object>>("[1]", listed)!);
+        Assert.Equal(1, Assert.IsType<JsonElement>(item).GetInt32());
+        Assert.Empty(await HiddenTypesAsync("""
+            [JsonSerializable(typeof(ReadOnlyValueList<object>))]
+            internal sealed partial class ObjectContext : JsonSerializerContext;
+            """));
+
+        JsonSerializerOptions CreateOptions(IJsonTypeInfoResolver resolver)
+        {
+            return new() { TypeInfoResolver = describe ? resolver.WithValueCollections() : resolver };
+        }
     }
 
     // Writes and reads a collection with options that describe only the collection, as a context without an entry for its item does.
@@ -211,8 +244,8 @@ public class HiddenJsonTypeAnalyzerTests
     {
         try
         {
-            var json = JsonSerializer.Serialize(new ReadOnlyValueCollection<T>([]), CollectionOnly<T>.Options);
-            _ = JsonSerializer.Deserialize<ReadOnlyValueCollection<T>>(json, CollectionOnly<T>.Options);
+            var json = JsonSerializer.Serialize(new ReadOnlyValueList<T>([]), CollectionOnly<T>.Options);
+            _ = JsonSerializer.Deserialize<ReadOnlyValueList<T>>(json, CollectionOnly<T>.Options);
             return true;
         }
         catch (NotSupportedException)
@@ -252,9 +285,16 @@ public class HiddenJsonTypeAnalyzerTests
 
         public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
         {
-            return type == typeof(ReadOnlyValueCollection<T>)
-                ? JsonMetadataServices.CreateValueInfo<ReadOnlyValueCollection<T>>(options, new JsonReadOnlyValueCollectionConverter<T>())
+            return type == typeof(ReadOnlyValueList<T>)
+                ? JsonMetadataServices.CreateValueInfo<ReadOnlyValueList<T>>(options, new JsonReadOnlyValueListConverter<T>())
                 : null;
         }
     }
 }
+
+[JsonSerializable(typeof(ReadOnlyValueList<object>))]
+internal sealed partial class ObjectItemJsonContext : JsonSerializerContext;
+
+[JsonSerializable(typeof(ReadOnlyValueList<object>))]
+[JsonSerializable(typeof(object))]
+internal sealed partial class ListedObjectItemJsonContext : JsonSerializerContext;

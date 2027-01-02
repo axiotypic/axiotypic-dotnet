@@ -9,7 +9,7 @@ using static Axiotypic.Statistics.Bayesian.SamplingDiagnostic;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>The warnings and missing diagnostics of a fit, excluding warm-up.</summary>
+/// <summary>The warnings and missing diagnostics of the retained draws, and whether warm-up was long enough to learn the scales.</summary>
 /// <remarks>
 /// Read <see cref="Findings"/> for warnings and <see cref="Unavailable"/> for checks
 /// that could not run. Even close agreement between chains can miss a region they all
@@ -17,6 +17,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <para>
 /// A fit with one chain never passes. Its R-hat compares only the two halves of that chain, so nothing shows whether a
 /// chain from another start would agree. <see cref="Findings"/> still has every problem that the one chain shows.
+/// </para>
+/// <para>
+/// A fit with fewer than 20 warm-up steps never passes while <see cref="NutsOptions.AdaptMass"/> is on, because the sampler
+/// then uses the same scale for every parameter. The check reads no other result of warm-up.
 /// </para>
 /// </remarks>
 /// <example>
@@ -56,8 +60,10 @@ public sealed class SamplingCheck : IContentSource
     private readonly List<SamplingFinding> _findings = [];
     private readonly List<UnavailableSamplingCheck> _unavailable = [];
 
-    internal SamplingCheck(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction = null)
+    internal SamplingCheck(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction = null,
+        SummaryCancellation cancellation = default)
     {
+        cancellation.Start(SummaryPhase.Setup);
         Findings = _findings.AsReadOnly();
         Unavailable = _unavailable.AsReadOnly();
 
@@ -70,35 +76,52 @@ public sealed class SamplingCheck : IContentSource
         };
         if (refusal is not null)
         {
-            foreach (var diagnostic in Enum.GetValues<SamplingDiagnostic>())
+            // These reasons do not concern warm-up. The check of the original fit covers it, unless its number of steps is unknown.
+            foreach (var diagnostic in Enum.GetValues<SamplingDiagnostic>().Where(diagnostic => diagnostic != WarmupSteps))
             {
                 _unavailable.Add(new(diagnostic, refusal));
             }
 
+            cancellation.Check();
             return;
         }
 
         if (fit.Sampler is { } sampler)
         {
-            CheckChains(sampler, options);
+            // This can cause the other problems, so it comes first. An import has no finding, because its file does not give the steps.
+            if (sampler.Options.IsWarmupTooShortForScales)
+            {
+                _findings.Add(new(WarmupSteps, sampler.Options.Warmup, MassAdaptation.MinimumIterations, null, null));
+            }
+
+            CheckChains(sampler, options, cancellation);
         }
         else
         {
-            CheckImport(fit.Import!, options);
+            CheckImport(fit.Import!, options, cancellation);
         }
 
-        CheckQuantities(fit, options, prediction);
+        // Listing the quantities for the first time makes an object for each one.
+        cancellation.Check();
+        CheckQuantities(fit, options, prediction, cancellation);
+        cancellation.Check();
     }
 
     /// <summary>Gets whether every check ran and found no problem. A pass cannot establish that every region was reached.</summary>
-    /// <remarks>It is false for a fit with one chain, because <see cref="Unavailable"/> then lists R-hat.</remarks>
+    /// <remarks>
+    /// It is false for a fit with one chain, because <see cref="Unavailable"/> then lists R-hat. It is also false if warm-up was too
+    /// short to learn the scales, because <see cref="Findings"/> then has <see cref="WarmupSteps"/>.
+    /// </remarks>
     public bool Passed => Findings.Count == 0 && Unavailable.Count == 0;
 
-    /// <summary>Gets every diagnostic outside its limit or undefined, in chain order then quantity order.</summary>
+    /// <summary>Gets every diagnostic outside its limit or undefined: the warm-up steps, then each chain, then each quantity.</summary>
     public IReadOnlyList<SamplingFinding> Findings { get; }
 
     /// <summary>Gets the checks that could not run, or could not cover every parameter or compare chains, and the reason for each.</summary>
-    /// <remarks><see cref="Findings"/> still has the problems that an incomplete check did find.</remarks>
+    /// <remarks>
+    /// <see cref="Findings"/> still has the problems that an incomplete check did find. <see cref="WarmupSteps"/> is never here. The
+    /// check of weighted or imported draws says nothing about it.
+    /// </remarks>
     public IReadOnlyList<UnavailableSamplingCheck> Unavailable { get; }
 
     /// <summary>Describes the result, with a warning for each finding and for each check that is missing or incomplete.</summary>
@@ -174,7 +197,7 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options)
+    private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options, SummaryCancellation cancellation)
     {
         if (sampler.Options.Draws < 2)
         {
@@ -183,6 +206,7 @@ public sealed class SamplingCheck : IContentSource
 
         for (var chain = 0; chain < sampler.Options.Chains; chain++)
         {
+            cancellation.Start(SummaryPhase.Chains);
             var divergences = 0;
             var hits = 0;
             foreach (ref readonly var record in sampler.Statistics(chain))
@@ -215,12 +239,13 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    private void CheckImport(ImportedRun import, SamplingCheckOptions options)
+    private void CheckImport(ImportedRun import, SamplingCheckOptions options, SummaryCancellation cancellation)
     {
         _unavailable.Add(new(MaximumDepthHits, "NetMC did not record the depth limit or why each trajectory stopped."));
         _unavailable.Add(new(Ebfmi, "NetMC did not record the energy of each draw."));
         for (var chain = 0; chain < import.Chains; chain++)
         {
+            cancellation.Start(SummaryPhase.Chains);
             var divergences = 0;
             foreach (ref readonly var record in import.Statistics(chain))
             {
@@ -242,7 +267,8 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction)
+    private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction,
+        SummaryCancellation cancellation)
     {
         var omission = DescribeOmission(fit);
         var noEss = fit.Draws < 6 ? "Rank ESS needs at least six draws per chain." : null;
@@ -261,8 +287,9 @@ public sealed class SamplingCheck : IContentSource
         var quantities = prediction is null ? fit.Quantities : fit.Quantities.Append(prediction);
         foreach (var quantity in quantities)
         {
+            cancellation.Start(SummaryPhase.Quantity);
             quantity.Variable.CopyDrawsTo(quantity.Element, values);
-            var ranks = ChainDiagnostics.EvaluateRanks(values, workspace);
+            var ranks = ChainDiagnostics.EvaluateRanks(values, workspace, cancellation);
             // Test for success so that undefined estimates also raise a warning.
             if (!(ranks.RankNormalizedRHat <= options.MaxRHat))
             {

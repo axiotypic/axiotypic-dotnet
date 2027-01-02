@@ -55,7 +55,7 @@ internal sealed class PixelImage
         var width = checked((int)Math.Ceiling(picture.Size.Width * scale));
         var height = checked((int)Math.Ceiling(picture.Size.Height * scale));
         var image = new PixelImage(width, height, background);
-        image.Replay(picture, Affine2D.Scaling(scale), []);
+        image.Replay(picture, Affine2D.CreateScale(scale), []);
         return image;
     }
 
@@ -82,7 +82,7 @@ internal sealed class PixelImage
                 case PictureCommand.Symbols symbols:
                     foreach (var position in symbols.Positions)
                     {
-                        var moved = Affine2D.Translation(position.X, position.Y).Then(place);
+                        var moved = Affine2D.CreateTranslation(position.X, position.Y).Then(place);
                         if (symbols.FillColor is { } color)
                         {
                             Paint(PixelShape.OfFill(symbols.Symbol, moved), color, moved, clips);

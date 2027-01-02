@@ -80,6 +80,7 @@ public sealed class SavedClassifierTests
         var pipeline = DensePipeline();
         Assert.Equal(expected, Save(pipeline.Save));
         Assert.Equal(SavedTrainingData.None, pipeline.TrainingData);
+        AssertForeseesTrainingData(SavedTrainingData.None, pipeline.TryGetSavedTrainingData, pipeline.Save);
 
         var loaded = LoadDense<LogisticClassificationModel>(expected);
         Assert.Equal([10, 20], loaded.Standardizer.Means.ToArray());
@@ -100,6 +101,7 @@ public sealed class SavedClassifierTests
         var pipeline = SparsePipelineOf(SmallModel());
         Assert.Equal(expected, Save(pipeline.Save));
         Assert.Equal(SavedTrainingData.None, pipeline.TrainingData);
+        AssertForeseesTrainingData(SavedTrainingData.None, pipeline.TryGetSavedTrainingData, pipeline.Save);
 
         var loaded = LoadSparse<LogisticClassificationModel>(expected);
         Assert.Equal([2, 0.5], loaded.Scaler.Scales);
@@ -138,6 +140,7 @@ public sealed class SavedClassifierTests
             [Vector<double>("means", 10, 20), Vector("scales", 2, 0.5)]);
         Assert.Equal(expected, Save(dense.Save));
         Assert.Equal(SavedTrainingData.None, dense.TrainingData);
+        AssertForeseesTrainingData(SavedTrainingData.None, dense.TryGetSavedTrainingData, dense.Save);
         var loaded = LoadDense<PositiveShareClassificationModel>(expected);
         Assert.Equal(0.75, loaded.Model.PositiveShare);
         AssertSameDense(dense, loaded, Dense(1, 2, 3, 4));
@@ -318,16 +321,20 @@ public sealed class SavedClassifierTests
         var own = start.Then(new OwnClassifier()).Fit(Dense(1, 2, 3, 5), [0, 1], cancellationToken: Token);
         AssertNotSaved("UnknownStep. The model 'OwnModel'", own.Save);
         Assert.Throws<NotSupportedException>(() => own.TrainingData);
+        AssertHasNoSavedForm(own.TryGetSavedTrainingData);
         var nested = start.Then(start.Then(Classifiers.Logistic(1))).Fit(Dense(1, 2, 3, 5), [0, 1], cancellationToken: Token);
         AssertNotSaved("UnknownStep. ", nested.Save);
+        AssertHasNoSavedForm(nested.TryGetSavedTrainingData);
 
         var sparseStart = SparsePipeline.Start(Transforms.ScaleSparse());
         var ownSparse = sparseStart.Then(new OwnSparseClassifier()).Fit(Sparse(1, 2, 3, 5), [0, 1], cancellationToken: Token);
         AssertNotSaved("UnknownStep. The model 'OwnSparseModel'", ownSparse.Save);
         Assert.Throws<NotSupportedException>(() => ownSparse.TrainingData);
+        AssertHasNoSavedForm(ownSparse.TryGetSavedTrainingData);
         var nestedSparse = sparseStart.Then(sparseStart.Then(Classifiers.Logistic(1)))
             .Fit(Sparse(1, 2, 3, 5), [0, 1], cancellationToken: Token);
         AssertNotSaved("UnknownStep. ", nestedSparse.Save);
+        AssertHasNoSavedForm(nestedSparse.TryGetSavedTrainingData);
 
         AssertNotSaved("DimensionMismatch. ",
             new FittedClassificationPipeline<LogisticClassificationModel>(new([1], [1], null, null), SmallModel()).Save);

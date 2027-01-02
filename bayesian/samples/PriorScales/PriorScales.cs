@@ -202,7 +202,7 @@ void ShowSensitivity(string folder, RunRecord main, List<string> problems)
         new("Power", row => row.Power) { Format = "F2" },
         new("Prior scale", row => row.Part == "Prior" ? scale / Math.Sqrt(row.Power) : scale) { Format = "F3" },
         new("Weight check", row => row.Draws.UpdateDiagnostics.WeightCheck.Passed ? "passed" : "failed"),
-        new("Estimate", row => row.Draws["estimands"].Summary().Mean) { Format = "F3" });
+        new("Estimate", row => row.Draws["estimands"].Summary(0).Mean) { Format = "F3" });
     var effect = sensitivity.Quantities.First(quantity => quantity.Variable.Name == "estimands");
     page.WriteLine($"Sensitivity to the prior: {effect.Prior:F3}. Sensitivity to the likelihood: {effect.Likelihood:F3}.");
 }

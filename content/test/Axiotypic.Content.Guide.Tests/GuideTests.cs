@@ -69,12 +69,15 @@ public sealed class GuideTests
         [
             Written(examples => examples.PrintAFrame()),
             Written(examples => examples.WriteAReport(trial)),
+            Written(examples => examples.RenderText()),
+            Written(WriteAGermanHeading),
             withImages,
             Written(examples => examples.WriteACallout()),
             Saved("report.qmd", GuideExamples.SavePngImages),
             Written(examples => examples.ShowAFigure(figure)).Replace(
                 Path.GetFullPath("figures/response-by-dose.html"), "/home/ann/figures/response-by-dose.html", StringComparison.Ordinal),
             Written(examples => report = examples.ShowAReport(trial, figure)),
+            Saved("progress.md", GuideExamples.ShowAParagraph),
             Saved("docs/report.md", () => GuideExamples.SaveAReport(report!)),
             Written(examples => examples.DescribeAType()),
             Written(examples => examples.WriteATable()),
@@ -84,6 +87,11 @@ public sealed class GuideTests
             WrittenModel(output => new HtmlContentWriter(output)),
             Written(examples => examples.FormatAType()),
             Written(examples => examples.AddToAType(trial)),
+            Written(examples => examples.CombineAFormatterAndACulture()),
+            Written(examples => examples.AddAFormat()),
+            WrittenTo(output => output.Write(GuideExamples.ReturnHtml(trial))),
+            Written(examples => examples.DescribeAgain(trial)),
+            Written(examples => examples.KeepStyles()),
             Written(examples => examples.WriteMarkup()),
         ];
 
@@ -112,6 +120,14 @@ public sealed class GuideTests
 
         Assert.True(rows.Length > 5);
         Assert.All(rows, row => Assert.Equal(row[1], row[0].Select(tex => RichText.Equation(tex).ToString())));
+    }
+
+    /// <summary>The other tests run as a machine set to German would, which would hide a number that ignores the writer.</summary>
+    [Fact]
+    public void TheExamplesWithAGermanWriterGiveTheSameTextOnEveryMachine()
+    {
+        Assert.Equal(Written(examples => examples.RenderText()), WrittenTo(output => new GuideExamples(output).RenderText(), "en-US"));
+        Assert.Equal(Written(WriteAGermanHeading), WrittenTo(output => WriteAGermanHeading(new GuideExamples(output)), "en-US"));
     }
 
     [Fact]
@@ -181,13 +197,59 @@ public sealed class GuideTests
         // F# Interactive gives the reason in its output, which EnsureSuccess leaves out.
         Assert.True(result.ExitCode is 0, $"{result.StandardOutput}\n{result.StandardError}");
         var shown = string.Concat(result.StandardOutput.Split('\n').Select(line => line.TrimEnd() + "\n"));
-        var expected = Assert.Single(examples, block => block.Fence is "text").Text;
-        Assert.Contains("[1; 2; 3]", expected, StringComparison.Ordinal);
-        Assert.Contains(expected, shown.Replace("> ", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        string[] expected = [.. examples.Where(block => block.Fence is "text").Select(block => block.Text)];
+        Assert.Equal(2, expected.Length);
+        Assert.Contains("[1; 2; 3]", expected[0], StringComparison.Ordinal);
+        Assert.All(expected, text => Assert.Contains(text, shown.Replace("> ", "", StringComparison.Ordinal), StringComparison.Ordinal));
     }
 
     private static bool IsForInteractive(GuidePage.Block block) =>
         block.Has("fsi.") || block.Has(";;") || block.Has("val it");
+
+    /// <summary>
+    /// Types into <c>dotnet fsi</c> the strings that the guide says do not compile in F#. Only a compiler can show that, and a call
+    /// that does compile comes last, so that an error about something else cannot pass the test.
+    /// </summary>
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public async Task FSharpRefusesAStringWhereTheGuideSaysSo()
+    {
+        string[] refused =
+        [
+            "page.WriteHeadingFormat(1, made);;",
+            "page.WriteHeadingFormat(1, $\"{dose} \" + $\"{1.5:F1}\");;",
+            "page.WriteHeadingFormat(1, $\"{dose} {1.5:F1}\" + \" mg\");;",
+            "page.WriteHeadingFormat(1, if known then $\"{dose} {1.5:F1}\" else \"none\");;",
+            "page.WriteLineFormat(made);;",
+            "page.Options.Format(made);;",
+        ];
+        string[] before =
+        [
+            $"#r @\"{Path.Combine(AppContext.BaseDirectory, "Axiotypic.Content.dll")}\";;",
+            "open Axiotypic.Content;;",
+            "let page = new MarkdownContentWriter(System.Console.Out);;",
+            "let dose, known = RichText.Strong \"dose\", true;;",
+            "let made = $\"{dose} {1.5:F1}\";;",
+        ];
+        string[] after = ["page.WriteHeadingFormat(1, if known then $\"{dose} {1.5:F1}\" else $\"none\");;", "#quit;;"];
+
+        var result = await new ProcessRunner().RunAsync(
+            new ProcessCommand("dotnet", ["fsi", "--nologo"])
+            {
+                Input = string.Concat(before.Concat(refused).Concat(after).Select(line => line + "\n")),
+                Timeout = TimeSpan.FromMinutes(5),
+            },
+            TestContext.Current.CancellationToken);
+
+        var errors = result.StandardError.Split('\n').Where(line => line.Contains("error FS", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(refused.Length, errors.Length);
+        Assert.All(errors, error => Assert.Contains("FormattableString", error, StringComparison.Ordinal));
+        Assert.Contains("# **dose** 1.5\n", result.StandardOutput.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    private static void WriteAGermanHeading(GuideExamples examples) =>
+        examples.WriteAHeading(
+            new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") }, RichText.Strong("dose"), 1.4567);
 
     private static string Written(Action<GuideExamples> example) => WrittenTo(output => example(new GuideExamples(output)));
 
@@ -198,11 +260,11 @@ public sealed class GuideTests
         GuideExamples.WriteModel(page, "hours_slept", 2.4);
     });
 
-    /// <summary>What a program writes on a machine set to German, where a number has a comma.</summary>
-    private static string WrittenTo(Action<TextWriter> write)
+    /// <summary>What a program writes on a machine set to German, where a number has a comma, or to another culture.</summary>
+    private static string WrittenTo(Action<TextWriter> write, string culture = "de-DE")
     {
         var previous = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
         try
         {
             using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };

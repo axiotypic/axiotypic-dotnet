@@ -14,6 +14,7 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the sort comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// A derived class cannot override this equality. To compare by another rule, use an <see cref="IEqualityComparer{T}"/>.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// Without a comparer, string keys sort by the current culture, which can treat different strings as the same key.
@@ -188,13 +189,13 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
+    public sealed override bool Equals(object? obj)
     {
         return obj is ReadOnlySortedValueDictionary<TKey, TValue> other && Equals(other);
     }
 
     /// <inheritdoc/>
-    public virtual bool Equals(ReadOnlySortedValueDictionary<TKey, TValue>? other)
+    public bool Equals(ReadOnlySortedValueDictionary<TKey, TValue>? other)
     {
         return DictionaryEqualityComparer<TKey, TValue>.Default.Equals(this, other);
     }
@@ -222,7 +223,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode()
+    public sealed override int GetHashCode()
     {
         return DictionaryEqualityComparer<TKey, TValue>.Default.GetHashCode(this);
     }
@@ -281,47 +282,4 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     {
         throw ReadOnlyGuard.Error();
     }
-
-    private static ReadOnlySortedValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        return new(value);
-    }
-
-#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified array.
-    /// </summary>
-    public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(KeyValuePair<TKey, TValue>[] value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(ListCollection<KeyValuePair<TKey, TValue>> value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(System.Collections.ObjectModel.Collection<KeyValuePair<TKey, TValue>> value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary,
-    /// sorted by the default comparer.
-    /// </summary>
-    public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
-    {
-        return Copy(value);
-    }
-
-#pragma warning restore CA2225
 }

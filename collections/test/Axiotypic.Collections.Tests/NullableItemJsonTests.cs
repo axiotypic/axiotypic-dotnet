@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -33,9 +34,13 @@ public sealed class NullableItemJsonTests
               "HugeIntegers": [-170141183460469231731687303715884105728, null],
               "UnsignedHugeIntegers": [340282366920938463463374607431768211455, null],
               "Halves": [0.5, null],
+              "BrainFloats": [0.25, null],
               "Singles": [1.5, null],
               "Doubles": [2.5, null],
               "Decimals": [3.10, null],
+              "ShortDecimals": [1.234567, null],
+              "MediumDecimals": [1.234567890123456, null],
+              "LongDecimals": [1.234567890123456789012345678901234, null],
               "Guids": ["0f8fad5b-d9cb-469f-a165-70867728950e", null],
               "DateTimes": ["2026-12-29T14:30:00Z", null],
               "Offsets": ["2026-12-29T14:30:00-05:00", null],
@@ -59,7 +64,7 @@ public sealed class NullableItemJsonTests
     [Fact]
     public void EveryBuiltInValueTypeIsTestedAsANullableItem()
     {
-        var context = typeof(ReadOnlyValueCollection<>).Assembly.GetType(
+        var context = typeof(ReadOnlyValueList<>).Assembly.GetType(
             "Axiotypic.Collections.Generic.CollectionJsonContext", throwOnError: true)!;
         var builtIn = context.GetCustomAttributesData()
             .Where(attribute => attribute.AttributeType == typeof(JsonSerializableAttribute))
@@ -133,7 +138,7 @@ public sealed class NullableItemJsonTests
     public void AnErrorPathNamesTheNullableItem()
     {
         var error = Assert.Throws<JsonException>(
-            () => JsonSerializer.Deserialize("""[1,null,"x"]""", NullableItemJsonContext.Default.ReadOnlyValueCollectionNullableInt32));
+            () => JsonSerializer.Deserialize("""[1,null,"x"]""", NullableItemJsonContext.Default.ReadOnlyValueListNullableInt32));
 
         Assert.Equal("$[2]", error.Path);
     }
@@ -162,7 +167,7 @@ public sealed class NullableItemJsonTests
 
         static void Check(string json, int?[] expected, JsonSerializerOptions options)
         {
-            var items = JsonSerializer.Deserialize<ReadOnlyValueCollection<int?>>(json, options)!;
+            var items = JsonSerializer.Deserialize<ReadOnlyValueList<int?>>(json, options)!;
             Assert.Equal(expected, items);
             Assert.Equal(json, JsonSerializer.Serialize(items, options));
         }
@@ -220,39 +225,43 @@ public sealed class NullableItemJsonTests
 
 // The context below must not list a nullable type or its underlying type. That is what these tests check.
 internal sealed record NullableBuiltInItems(
-    ReadOnlyValueCollection<bool?> Booleans,
-    ReadOnlyValueCollection<char?> Characters,
-    ReadOnlyValueCollection<byte?> Bytes,
-    ReadOnlyValueCollection<sbyte?> SignedBytes,
-    ReadOnlyValueCollection<short?> Shorts,
-    ReadOnlyValueCollection<ushort?> UnsignedShorts,
-    ReadOnlyValueCollection<int?> Integers,
-    ReadOnlyValueCollection<uint?> UnsignedIntegers,
-    ReadOnlyValueCollection<long?> Longs,
-    ReadOnlyValueCollection<ulong?> UnsignedLongs,
-    ReadOnlyValueCollection<Int128?> HugeIntegers,
-    ReadOnlyValueCollection<UInt128?> UnsignedHugeIntegers,
-    ReadOnlyValueCollection<Half?> Halves,
-    ReadOnlyValueCollection<float?> Singles,
-    ReadOnlyValueCollection<double?> Doubles,
-    ReadOnlyValueCollection<decimal?> Decimals,
-    ReadOnlyValueCollection<Guid?> Guids,
-    ReadOnlyValueCollection<DateTime?> DateTimes,
-    ReadOnlyValueCollection<DateTimeOffset?> Offsets,
-    ReadOnlyValueCollection<DateOnly?> Dates,
-    ReadOnlyValueCollection<TimeOnly?> Times,
-    ReadOnlyValueCollection<TimeSpan?> Durations,
-    ReadOnlyValueCollection<JsonElement?> Elements);
+    ReadOnlyValueList<bool?> Booleans,
+    ReadOnlyValueList<char?> Characters,
+    ReadOnlyValueList<byte?> Bytes,
+    ReadOnlyValueList<sbyte?> SignedBytes,
+    ReadOnlyValueList<short?> Shorts,
+    ReadOnlyValueList<ushort?> UnsignedShorts,
+    ReadOnlyValueList<int?> Integers,
+    ReadOnlyValueList<uint?> UnsignedIntegers,
+    ReadOnlyValueList<long?> Longs,
+    ReadOnlyValueList<ulong?> UnsignedLongs,
+    ReadOnlyValueList<Int128?> HugeIntegers,
+    ReadOnlyValueList<UInt128?> UnsignedHugeIntegers,
+    ReadOnlyValueList<Half?> Halves,
+    ReadOnlyValueList<BFloat16?> BrainFloats,
+    ReadOnlyValueList<float?> Singles,
+    ReadOnlyValueList<double?> Doubles,
+    ReadOnlyValueList<decimal?> Decimals,
+    ReadOnlyValueList<Decimal32?> ShortDecimals,
+    ReadOnlyValueList<Decimal64?> MediumDecimals,
+    ReadOnlyValueList<Decimal128?> LongDecimals,
+    ReadOnlyValueList<Guid?> Guids,
+    ReadOnlyValueList<DateTime?> DateTimes,
+    ReadOnlyValueList<DateTimeOffset?> Offsets,
+    ReadOnlyValueList<DateOnly?> Dates,
+    ReadOnlyValueList<TimeOnly?> Times,
+    ReadOnlyValueList<TimeSpan?> Durations,
+    ReadOnlyValueList<JsonElement?> Elements);
 
 internal sealed record NullableItemCollections(
-    ReadOnlyValueCollection<int?> List,
+    ReadOnlyValueList<int?> List,
     ReadOnlyValueSet<int?> Set,
     NullableKeyedCollection Keyed,
     ReadOnlyValueDictionary<string, int?> Dictionary,
     ReadOnlySortedValueDictionary<string, int?> Sorted);
 
 internal sealed record NullableNumbersAsText(
-    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] ReadOnlyValueCollection<int?> List,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] ReadOnlyValueList<int?> List,
     [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] ReadOnlyValueDictionary<string, int?> Dictionary);
 
 [JsonConverter(typeof(JsonKeyedValueCollectionConverter<NullableKeyedCollection, string, int?>))]

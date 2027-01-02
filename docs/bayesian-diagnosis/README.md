@@ -35,6 +35,9 @@ this page. Most commands take one to four minutes on four cores. `published`, `c
 | `calibration` | [calibration.csv](calibration.csv) |
 | `faults 2001 10` | [faults.csv](faults.csv) |
 | `library 1 6` | [library.csv](library.csv) |
+| `rule 301 8` | [forms-rule.csv](forms-rule.csv) |
+| `slopes 401 8` | [slopes-rule.csv](slopes-rule.csv) |
+| `slope-repairs 401 8` | [slope-repairs.csv](slope-repairs.csv) |
 | `selection 1 120` | [selection.csv](selection.csv) |
 
 The last argument is the path to a copy of the larger golf dataset from the [Stan case study][golf]. This folder does
@@ -577,12 +580,115 @@ where both passed, but chose 6 fits that failed while the other form passed. Thr
 | 0.5 to 0.9 | 23 of 46 | 44 of 46 | 22 of 42 | 39 of 42 |
 | Above 0.9 | 44 of 44 | 12 of 44 | 44 of 44 | 10 of 44 |
 
-The ranges were chosen after seeing both sets, so they need a new test. The rules above used a limit of 0.5 and were not
-changed.
+The ranges were chosen after seeing both sets, so they needed [a new test](#do-the-ranges-hold-for-other-data). The
+rules above used a limit of 0.5 and were not changed.
 
 Both forms have the same posterior. In the 68 pairs of both sets where both passed, we compared their means of `τ`. The
 gap had a root mean square of 0.89 Monte Carlo standard errors, and the largest was 2.4. Chance predicts about 1. The
 two fits of a pair share the data and not the sampler's random numbers.
+
+### Do the ranges hold for other data?
+
+We wrote [a plan][rule-plan] before this test ran. The ranges hold if the noncentered form passes at least 90% of fits
+below a share of 0.5, and the centered form at least 90% above 0.9. The test has 5, 12 or 50 groups, and four kinds of
+data:
+
+- **Normal** effects with readings whose standard deviation is 2.
+- **Student t** effects with 4 degrees of freedom and the same readings. The share divides by the variance of these
+  effects, which is twice the squared scale.
+- **Success counts** with a logit link, and normal effects on the log odds.
+- **Unequal groups,** which have 1, 4, 16, 64 and 256 normal readings in turn.
+
+The effects have a standard deviation or scale of 1. In the first three kinds each group has 1, 4, 16, 64 or 256 rows.
+Each setting has 8 datasets. The share comes from the noncentered fit, as above. Both forms use the library's
+`ParameterCoordinates`.
+
+| Data | Share | Pairs | Centered passed | Noncentered passed | Neither passed |
+| --- | --- | --- | --- | --- | --- |
+| All | Below 0.5 | 57 | 2 | 55 | 2 |
+| All | 0.5 to 0.9 | 161 | 72 | 146 | 10 |
+| All | Above 0.9 | 166 | 157 | 54 | 4 |
+| Normal | Below 0.5 | 19 | 2 | 19 | 0 |
+| Normal | Above 0.9 | 47 | 46 | 15 | 0 |
+| Student t | Below 0.5 | 5 | 0 | 4 | 1 |
+| Student t | Above 0.9 | 69 | 67 | 25 | 1 |
+| Success counts | Below 0.5 | 33 | 0 | 32 | 1 |
+| Success counts | Above 0.9 | 50 | 44 | 14 | 3 |
+
+**The ranges held,** with 55 of 57 and 157 of 166. Three limits matter for anyone who uses them:
+
+- **Few groups are harder.** All 9 failures above 0.9 had 5 groups. There the centered form passed 51 of 60, and with 12
+  or 50 groups it passed 106 of 106. The noncentered form passed for 5 of the 9.
+- **Two kinds of data fell below the mark by themselves.** Success counts reached 44 of 50 above 0.9, and Student t
+  effects 4 of 5 below 0.5. These counts are too small to say that the kind of data matters.
+- **Unequal groups have one share for the whole vector.** All 24 pairs had a share between 0.5 and 0.9. Each form passed
+  17, and neither passed in 4. A choice for each group might do better, and we have not tried it.
+
+A simpler rule uses the centered form above 0.9 and the noncentered form otherwise. It passed 358 of the 384, against
+255 for the noncentered form always and 231 for the centered form always. One form or the other passed in 368.
+
+The warnings also pointed to the right form. The noncentered form passed for 99 of the 113 centered fits that failed
+with divergences. The centered form passed for 103 of the 108 noncentered fits that failed with only R-hat or ESS
+warnings.
+
+In the 118 pairs where both passed, the means of `τ` differed by 1.06 Monte Carlo standard errors (root mean square). The
+largest gap was 2.5. Chance predicts about 1.
+
+### Do the ranges hold for the slopes of a regression?
+
+A model can also estimate the scale of its slopes. Each slope then has the prior `Normal(0, τ)`, and the data decide how
+far the slopes spread. `Coefficients` offers the same two forms. We added [this test to the plan][rule-plan] before it
+ran, with the same two marks of 90%.
+
+The models have 5, 12 or 50 slopes and 4, 16, 64, 256 or 1,024 rows, with 8 datasets for each setting. The true slopes
+have a standard deviation of 1 divided by the square root of their number, so the signal has the same size in each
+setting. `τ` has a half-normal prior with scale 1. The test has three kinds of data:
+
+- **Independent** predictors, and normal readings with a standard deviation of 1.
+- **Correlated** predictors, with a correlation of 0.8 between any two, and the same readings.
+- **Yes or no** answers with a logit link, and independent predictors.
+
+The share is 1 minus the mean posterior variance of a slope divided by the mean of `τ²`. It comes from the noncentered
+fit.
+
+| Data | Share | Pairs | Centered passed | Noncentered passed | Neither passed |
+| --- | --- | --- | --- | --- | --- |
+| All | Below 0.5 | 155 | 9 | 110 | 44 |
+| All | 0.5 to 0.9 | 105 | 85 | 93 | 5 |
+| All | Above 0.9 | 100 | 100 | 60 | 0 |
+| Independent | Below 0.5 | 39 | 4 | 23 | 16 |
+| Independent | Above 0.9 | 47 | 47 | 30 | 0 |
+| Correlated | Below 0.5 | 55 | 4 | 27 | 27 |
+| Correlated | Above 0.9 | 29 | 29 | 14 | 0 |
+| Yes or no | Below 0.5 | 61 | 1 | 60 | 1 |
+| Yes or no | Above 0.9 | 24 | 24 | 16 | 0 |
+
+**The range above 0.9 held, and the range below 0.5 did not.** Above 0.9 the centered form passed all 100. Below 0.5 the
+noncentered form passed 110 of 155, which is 71% and not 90%. It is still the better form there, because the centered
+form passed 9. Of its 45 failures, 44 had normal readings, 43 had divergences and 29 had only 4 rows.
+
+We saw this after the fact, and then fitted each failure of the noncentered form again with three changes. *Another seed*
+is the control, as in the next section. The other two also use that seed.
+
+| Share | Warnings | Fits | Another seed | Target 0.95 | Target 0.99 | Centered form |
+| --- | --- | --- | --- | --- | --- | --- |
+| Below 0.5 | Divergences, alone or with others | 43 | 15 | 23 | 41 | 1 |
+| Below 0.5 | Only R-hat or ESS | 2 | 1 | 1 | 1 | 0 |
+| 0.5 to 0.9 | Divergences, alone or with others | 10 | 3 | 7 | 10 | 6 |
+| 0.5 to 0.9 | Only R-hat or ESS | 2 | 1 | 2 | 2 | 1 |
+| Above 0.9 | Divergences, alone or with others | 12 | 3 | 5 | 8 | 12 |
+| Above 0.9 | Only R-hat or ESS | 28 | 11 | 17 | 12 | 28 |
+
+- **Below 0.5, raise the target of a noncentered fit that has divergences.** At 0.99, 41 of 43 passed. Another seed alone
+  repaired 15, and a target of 0.95 repaired 23.
+- **Above 0.9, change the form.** The centered form passed for all 40 failures. A target of 0.99 repaired 20.
+- **The share is an average, and can hide part of the picture.** Four rows can fix at most four combinations of the
+  slopes. With 50 slopes they say nothing about the other combinations, so the average is low. The sampler may need small
+  steps for the few combinations that the rows fix. We have not tested this explanation.
+
+The simpler rule from the last section passed 303 of the 360 here. The noncentered form always passed 263, and the
+centered form always 194. One form or the other passed in 311. In the 146 pairs where both passed, the means of `τ`
+differed by 0.99 Monte Carlo standard errors (root mean square), and the largest gap was 2.6.
 
 ### Which change repairs a hierarchy?
 
@@ -761,6 +867,7 @@ limits. They are in [faults.csv](faults.csv).
 [article]: https://arxiv.org/abs/2011.01808
 [book]: https://avehtari.github.io/Bayesian-Workflow/
 [chain-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8221536128
+[rule-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/2351
 [second-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8224751835
 [third-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8227334171
 [sampler-change]: https://github.com/axiotypic/axiotypic-dotnet/pull/1569

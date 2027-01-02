@@ -46,15 +46,14 @@ static void CheckFormula()
 
     var distribution = plots.Distribution();
     Require(distribution.Inputs.Select(input => input.Name).SequenceEqual(["age", "group"]), "Age has the larger mean.");
-    double[] changes = [100 * result.GetValues(0)[0], 100 * result.GetValues(1)[0],
-        100 * result.GetValues(0)[1], 100 * result.GetValues(1)[1]];
+    double[] changes = [result.GetValues(0)[0], result.GetValues(1)[0], result.GetValues(0)[1], result.GetValues(1)[1]];
     Require(changes.AsSpan().SequenceEqual([.. distribution.Inputs.SelectMany(input => input.Values)]),
         "The distribution must keep every signed contribution.");
     foreach (var input in distribution.Inputs)
     {
         Same((Math.Abs(input.Values[0]) + Math.Abs(input.Values[1])) / 2, input.MeanAbsoluteContribution);
         Require(input.Values[0] > 0 && input.Values[1] < 0, "The two queries move in opposite directions.");
-        Console.WriteLine($"mean size of {input.Name}: {Text(input.MeanAbsoluteContribution)}");
+        Console.WriteLine($"mean size of {input.Name}: {Percent(input.MeanAbsoluteContribution)}");
     }
 
     CheckPicture(distribution, "age   15.75", "Queries: 2", "percentage points");
@@ -63,11 +62,11 @@ static void CheckFormula()
 static void CheckWaterfall(
     ShapWaterfall waterfall, FormulaShapResult result, int row, double[] expected, string bars)
 {
-    // The levels are percentages and the changes are percentage points.
+    // The chart returns the probabilities and contributions of the result. Only its drawing multiplies them by 100.
     Same(expected[0], waterfall.BaseValue);
     Same(expected[3], waterfall.Prediction);
-    Require(waterfall.BaseValue == 100 * result.BaseValues[row], "The figure must start at the mean of the result.");
-    Require(waterfall.Prediction == 100 * result.Predictions[row], "The figure must end at the prediction.");
+    Require(waterfall.BaseValue == result.BaseValues[row], "The figure must start at the mean of the result.");
+    Require(waterfall.Prediction == result.Predictions[row], "The figure must end at the prediction.");
     Require(waterfall.Steps.Length == 2, "Each input has one step.");
 
     var level = waterfall.BaseValue;
@@ -76,7 +75,7 @@ static void CheckWaterfall(
         var step = waterfall.Steps[i];
         Require(step.Name == result.InputNames[i], "Age has the larger change for both queries.");
         Same(expected[i + 1], step.Change);
-        Require(step.Change == 100 * result.GetValues(row)[i], "The figure must show the change in the result.");
+        Require(step.Change == result.GetValues(row)[i], "The step must keep the change in the result.");
         Require(step.Start == level, "Each step must start where the last one ended.");
         level = step.End;
     }
@@ -84,20 +83,20 @@ static void CheckWaterfall(
     // The level where the bars meet comes from the reference, because the figure takes both bars from its own steps.
     Same(expected[0] + expected[1], waterfall.Steps[0].End);
     Same(waterfall.Prediction, level);
-    Console.WriteLine($"{Text(waterfall.BaseValue)} {Text(waterfall.Steps[0].Change)} "
-        + $"{Text(waterfall.Steps[1].Change)} = {Text(waterfall.Prediction)}");
+    Console.WriteLine($"{Percent(waterfall.BaseValue)} {Percent(waterfall.Steps[0].Change)} "
+        + $"{Percent(waterfall.Steps[1].Change)} = {Percent(waterfall.Prediction)}");
 
     // Both bars have the same direction, so one layer holds them.
     var table = waterfall.Figure.Prepare().GetTable(bars);
-    Require(table.Values<double>("lower").SequenceEqual(waterfall.Steps.Select(step => Math.Min(step.Start, step.End))),
+    Require(table.Values<double>("lower").SequenceEqual(waterfall.Steps.Select(step => 100 * Math.Min(step.Start, step.End))),
         "A bar has the wrong lower end.");
-    Require(table.Values<double>("upper").SequenceEqual(waterfall.Steps.Select(step => Math.Max(step.Start, step.End))),
+    Require(table.Values<double>("upper").SequenceEqual(waterfall.Steps.Select(step => 100 * Math.Max(step.Start, step.End))),
         "A bar has the wrong upper end.");
     CheckPicture(waterfall,
-        $"Reference mean   {expected[0].ToString("F2", CultureInfo.InvariantCulture)}%",
-        $"1. age   {Text(expected[1])}",
-        $"2. group   {Text(expected[2])}",
-        $"Prediction   {expected[3].ToString("F2", CultureInfo.InvariantCulture)}%",
+        $"Reference mean   {(100 * expected[0]).ToString("F2", CultureInfo.InvariantCulture)}%",
+        $"1. age   {Percent(expected[1])}",
+        $"2. group   {Percent(expected[2])}",
+        $"Prediction   {(100 * expected[3]).ToString("F2", CultureInfo.InvariantCulture)}%",
         "Probability of success",
         "Training rows (n = 9)");
 }
@@ -148,15 +147,14 @@ static void CheckPicture(ShapChart chart, params string[] labels)
     Console.Write(chart);
 }
 
-// The starting value, the contributions of age and group, and the prediction, in percent and percentage points.
+// The starting value, the contributions of age and group, and the prediction, as probabilities.
 static double[] Expected(double[] probabilities, int age, int group)
 {
     var neither = probabilities.Average();
     var ageOnly = (probabilities[age] + probabilities[age + 3] + probabilities[age + 6]) / 3;
     var groupOnly = probabilities.Skip(3 * group).Take(3).Average();
     var both = probabilities[(3 * group) + age];
-    return [100 * neither, 50 * (ageOnly - neither + both - groupOnly), 50 * (groupOnly - neither + both - ageOnly),
-        100 * both];
+    return [neither, (ageOnly - neither + both - groupOnly) / 2, (groupOnly - neither + both - ageOnly) / 2, both];
 }
 
 static double[] ReadFittedProbabilities()
@@ -169,13 +167,14 @@ static double[] ReadFittedProbabilities()
     return [.. binomial.GetProperty("fittedValues").EnumerateArray().Select(value => value.GetDouble())];
 }
 
-static string Text(double value) => value.ToString("+0.00;-0.00", CultureInfo.InvariantCulture);
+// Writes a probability in percent, or a change in percentage points.
+static string Percent(double value) => (100 * value).ToString("+0.00;-0.00", CultureInfo.InvariantCulture);
 
 static void Same(double expected, double actual)
 {
-    // The unit tests allow 5e-13 for a mean of the values from R and 1e-12 for a change. Here both are 100 times larger,
-    // and a level adds a change to a mean. The comparison is false for NaN, so NaN fails too.
-    Require(Math.Abs(actual - expected) <= 2e-10, $"Expected {expected:R}, found {actual:R}.");
+    // The unit tests allow 5e-13 for a mean of the values from R and 1e-12 for a change. A level adds a change to a mean.
+    // The comparison is false for NaN, so NaN fails too.
+    Require(Math.Abs(actual - expected) <= 2e-12, $"Expected {expected:R}, found {actual:R}.");
 }
 
 static void Require(bool condition, string message)

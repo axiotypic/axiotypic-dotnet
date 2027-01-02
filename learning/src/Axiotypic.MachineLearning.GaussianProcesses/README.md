@@ -648,8 +648,85 @@ even though they share the same function value.
 
 With two or fewer updated degrees of freedom, a Student t component with positive spread has infinite variance.
 If even one such component has positive posterior probability, the marginal `Variance` reports positive infinity.
-You can still use quantiles and draws. The joint `Covariance` property throws `InvalidOperationException` whenever
-the degrees of freedom are at most two.
+You can still use quantiles and draws. The joint prediction exposes `Covariance` only above two degrees of freedom.
+Check `HasCovariance` first, because `Covariance` throws `InvalidOperationException` when it is false.
+
+This example has one noisy reading of 2 at `x = 1`, for a line through the origin. The prior has one degree of freedom,
+so the prediction has two. Draws still describe how much the line rises from 1 to 2.
+
+```csharp
+using System;
+using System.Linq;
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.GaussianProcesses;
+
+var reading = Tensor.Create(new double[] { 1 }, [1, 1]);
+var ends = Tensor.Create(new double[] { 1, 2 }, [2, 1]);
+var prior = new VarianceScalePrior(degreesOfFreedom: 1, scale: 1);
+var line = GaussianProcessRegressors
+    .UnknownScale([Kernels.Linear(1)], priorMasses: [1], relativeNoiseVariance: 1, prior)
+    .Fit(reading, [2.0]);
+
+var joint = line.PredictJointLatent(ends);
+if (joint.HasCovariance)
+{
+    var c = joint.Covariance;
+    Console.WriteLine($"Variance of the rise {c[0, 0] + c[1, 1] - 2 * c[0, 1]:F3}");
+}
+else
+{
+    var draws = joint.Sample(count: 10_000, new Philox(1));
+    double up = Enumerable.Range(0, draws.Count).Average(i => draws.Draw(i)[1] > draws.Draw(i)[0] ? 1.0 : 0.0);
+    Console.WriteLine($"Probability that the line rises {up:F2}"); // 0.81
+}
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics.GaussianProcesses
+
+let column (data: double[]) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let prior = VarianceScalePrior(degreesOfFreedom = 1., scale = 1.)
+let kernels = [| Kernels.Linear(1.) |]
+let weights = [| 1. |]
+
+let line =
+    GaussianProcessRegressors
+        .UnknownScale(kernels, weights, relativeNoiseVariance = 1., scale = prior)
+        .Fit(column [| 1. |], [| 2. |])
+
+let joint = line.PredictJointLatent(column [| 1.; 2. |])
+
+if joint.HasCovariance then
+    let c = joint.Covariance
+    let rise = c[[| 0n; 0n |]] + c[[| 1n; 1n |]] - 2. * c[[| 0n; 1n |]]
+    printfn "Variance of the rise %.3f" rise
+else
+    let draws = joint.Sample(10_000, Philox(1UL))
+
+    let up =
+        Seq.init draws.Count (fun i -> if draws.Draw(i)[1] > draws.Draw(i)[0] then 1. else 0.)
+        |> Seq.average
+
+    printfn "Probability that the line rises %.2f" up // 0.81
+```
+
+The rise is the slope of the line. It has a Student t distribution with two degrees of freedom, center 1 and squared
+scale 0.75, so the exact probability is `1/2 + 1/√10`, or about 0.816. For a single query, `GetInterval` and `Quantile`
+on the result of `PredictLatent` or `PredictObservations` need no draws. Do not replace the covariance with one
+calculated from the draws. When a variance is infinite, the sample variance does not settle as you draw more.
+
+When `HasCovariance` is false, the covariance is unavailable, which differs from zero. With a prior of three degrees of
+freedom the prediction has four, so its covariance is available. The line is known to be 0 at `x = 0`, so a latent
+prediction there has zeros in its row and column of the matrix. With two degrees of freedom the line is still known at
+`x = 0`, and its marginal variance is still zero, but the joint prediction gives no matrix.
 
 Suppose you have one noiseless reading of 2 at `x = 1` and a prior with 0.5 degrees of freedom. The updated
 degrees of freedom are 1.5. At the training input, the function value is known. Its variance is zero and
@@ -802,6 +879,28 @@ then require extra work at higher precision. Every trial of a search for the len
 can reuse high-precision training covariances across calls with a cache budget of 64 MiB. The [guide][conditioning]
 explains the checks, and the [benchmarks][timings] show how much the first and later predictions can cost.
 
+**A mean close to zero can take seconds, even with ordinary noise.** This happens when large terms nearly cancel, so
+that rounding could change the leading digits of the mean. If the mean is below a threshold that depends on the query,
+the model calculates it again at higher precision. In one test with 500 rows, such a prediction took 9.5 seconds, and an
+ordinary one took 0.04 milliseconds. The next slow one took 0.3 seconds, because the model had kept the training
+covariances. A query far from every training row also has a mean near zero. Its terms are tiny themselves, so it usually
+needs no extra work.
+
+This is rare with ordinary noise and more common with little noise. For a model with 500 rows and a kernel variance of
+1, we drew random queries and counted those that took more than 0.1 seconds:
+
+| Noise variance | Slow predictions | Queries |
+| ---: | ---: | ---: |
+| 0.04 | 1 | 400,000 |
+| 0.0025 | 41 | 400,000 |
+| 0.0001 | 104 | 40,041 |
+
+You cannot turn this off. To limit the wait, [pass a cancellation token](#cancel-a-prediction) to the fitted model. The
+prediction methods of a pipeline do not take one. Reuse the fitted model, so that later predictions can reuse the
+training covariances that fit in its cache. The cache holds every pair of about 750 rows with one squared exponential
+kernel. The model evaluates the other pairs again for each slow prediction. A query that needs still higher precision
+replaces the whole cache, which can cost as much as the first. The [benchmark][near-zero] has more timings.
+
 `Fit` adds only the supplied noise variance to the diagonal. It throws `InvalidOperationException` if the
 matrix is singular to working precision, for example with a repeated row and no noise. It also rejects
 positive noise too small to resolve relative to any training diagonal entry. With a linear kernel, those
@@ -911,5 +1010,6 @@ one model of 3,000 of the rows.
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
 [k-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning/README.md#divide-rows-into-clusters
 [length-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/LengthScale.md
+[near-zero]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#means-near-zero
 [roads]: https://archive.ics.uci.edu/dataset/246/3d+road+network+north+jutland+denmark
 [timings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#little-noise

@@ -38,6 +38,7 @@ try
 {
     ProcessTextResult result = await runner.RunAsync(command, cancellation.Token);
     result.EnsureSuccess();
+    result.EnsureCompleteOutput();
     Console.WriteLine(result.StandardOutput);
     return 0;
 }
@@ -46,7 +47,7 @@ catch (ProgramNotFoundException exception)
     Console.Error.WriteLine($"{exception.Message} Install Git first.");
 }
 catch (Exception exception) when (exception is ProcessStartException or ProcessFailedException
-    or ProcessTimeoutException or OperationCanceledException)
+    or ProcessOutputIncompleteException or ProcessTimeoutException or OperationCanceledException)
 {
     Console.Error.WriteLine(exception.Message);
 }
@@ -69,6 +70,7 @@ let run (runner: IProcessRunner) cancellationToken =
         try
             let! result = runner.RunAsync(command, cancellationToken)
             result.EnsureSuccess()
+            result.EnsureCompleteOutput()
             printfn $"{result.StandardOutput}"
             return 0
         with
@@ -77,6 +79,7 @@ let run (runner: IProcessRunner) cancellationToken =
             return 1
         | :? ProcessStartException
         | :? ProcessFailedException
+        | :? ProcessOutputIncompleteException
         | :? ProcessTimeoutException
         | :? OperationCanceledException as problem ->
             eprintfn $"{problem.Message}"
@@ -96,9 +99,111 @@ let main _ =
 
 A nonzero exit code is a result. Call `EnsureSuccess` to turn it into an exception with the program's name, exit code
 and any captured error output. The runner omits the argument list, but the program can repeat arguments in its output.
-Only `RunAsync` can use `Redact` to remove secrets. With `RunForBytesAsync`, the exception can include the full decoded
-error stream. The example trusts Git's output. Escape control characters before printing output or exception messages
-from an untrusted source.
+Only `RunAsync` and `RunForEachLineAsync` can use `Redact` to remove secrets. With `RunForBytesAsync`, the exception can
+include the full decoded error stream. The example trusts Git's output. Escape control characters before printing output
+or exception messages from an untrusted source.
+
+An exit code of 0 does not mean that you have all of the output. A program can succeed and leave another one running that
+can still write to the same output. If the timeout or Ctrl+C then ends the run, the run returns the exit code 0 and the
+output so far. `EnsureCompleteOutput` throws in that case, so the example does not print part of the list as if it were
+all of it. [Check a result](#check-a-result) has the details.
+
+## Process each line without keeping it
+
+`RunAsync` keeps every line, so a long run can use a lot of memory. `RunForEachLineAsync` passes each line to your
+function, waits for it to finish, and then drops the line. This program counts the commits of each author, however many
+commits there are:
+
+```csharp
+using Axiotypic.Processes;
+
+var counts = new Dictionary<string, int>();
+var problems = new Queue<string>();
+var command = new ProcessCommand("git", ["log", "--format=%an"]);
+
+ProcessResult result = await new ProcessRunner().RunForEachLineAsync(command, (line, token) =>
+{
+    if (!line.StandardError)
+    {
+        counts[line.Content] = counts.GetValueOrDefault(line.Content) + 1;
+        return ValueTask.CompletedTask;
+    }
+
+    // The result has no output, so keep the last lines of any explanation.
+    problems.Enqueue(line.Content);
+    if (problems.Count > 20)
+    {
+        problems.Dequeue();
+    }
+
+    return ValueTask.CompletedTask;
+});
+
+if (result.ExitCode is not 0)
+{
+    Console.Error.WriteLine(string.Join(Environment.NewLine, problems));
+    return 1;
+}
+
+foreach (var (author, count) in counts)
+{
+    Console.WriteLine($"{count} {author}");
+}
+
+return 0;
+```
+
+The function can also be asynchronous. This one in F# writes each line to a file:
+
+```fsharp
+open System
+open System.IO
+open System.Threading.Tasks
+open Axiotypic.Processes
+
+let save (runner: IProcessRunner) (path: string) cancellationToken =
+    task {
+        use file = new StreamWriter(path)
+        let command = ProcessCommand("git", [ "log"; "--format=%an" ])
+
+        let! result =
+            runner.RunForEachLineAsync(
+                command,
+                (fun line token -> ValueTask(file.WriteLineAsync(line.Content.AsMemory(), token))),
+                cancellationToken
+            )
+
+        result.EnsureSuccess()
+    }
+```
+
+In C#, the same function is `async (line, token) => await file.WriteLineAsync(line.Content.AsMemory(), token)`.
+
+- **Order.** The run makes one call at a time, whichever stream the line is from. Lines from one stream keep their
+  order. Two lines from different streams can swap places.
+- **A slow function.** The run stops reading until the function has finished. Once the operating system holds no more of
+  its output, the program has to wait. That time counts toward `Timeout`.
+- **Memory.** The run holds at most one line from each stream, and less than 150 KB of buffers for each. A line can
+  have up to 16,777,216 characters. If one is longer, the run stops the program and throws an `InvalidDataException`,
+  without waiting for the end of the line. For such output, use `RunForBytesAsync`, which keeps all of it.
+- **The result.** It is a `ProcessResult` with the exit code and no output. The message of `EnsureSuccess` therefore has
+  no standard error. The run returns only if your function has dealt with every line. If a timeout or a cancellation
+  made it miss some, the run throws, even if the program had ended with code 0. `IsOutputIncomplete` in the exception's
+  `Result` says whether lines may be missing.
+- **A timeout or a cancellation.** Your function still gets lines until `GracePeriod` is over, such as those that the
+  program writes while it cleans up. If the program ends before that, the function gets lines for at most `StopTimeout`
+  more. Its token is then canceled, and it gets no more lines. It has `StopTimeout` to end, and can outlive the run if it
+  takes longer. A run that ends by itself does not cancel the token.
+- **Which token to use.** Pass the token that your function gets on to what it awaits, alone or combined with a time
+  limit of your own. If you use the token of the run there instead, the function stops as soon as the run is canceled
+  and misses the last lines. Do not combine the two. The run cannot tell why a combined token was canceled, so after a
+  cancellation it would throw the exception of your function and not a `ProcessCanceledException`.
+- **Ending early.** To stop once you have what you need, cancel the token that you passed to the run and catch the
+  `ProcessCanceledException`. Your function can still get a few more lines. To report a failure, throw your own
+  exception. The run then stops the program and what it started, and throws your exception.
+
+The command cannot also have an `OnLine`. Unlike this function, `OnLine` is synchronous. An `async` lambda there returns
+at its first `await`, so the run does not wait for the rest or see its exceptions.
 
 ## How a program is found
 
@@ -126,7 +231,7 @@ A program that is missing gives a `ProgramNotFoundException`. One that is there 
 | `Input` | None. Standard input closes at once, even for `RunInTerminalAsync`. |
 | `Encoding` | UTF-8, for the input and the output |
 | `Redact` | None. It gets each line before the line is kept or passed on, and returns what to keep. |
-| `OnLine` | None. It gets each line as it arrives, marked with its stream. |
+| `OnLine` | None. It gets each line as it arrives, marked with its stream. Only for `RunAsync`. |
 | `Timeout` | No limit. A timeout starts after the program starts. |
 | `GracePeriod` | 3 seconds for the program to end by itself when the run has to stop it. `TimeSpan.Zero` kills it at once. |
 | `StopTimeout` | 10 seconds for a killed program to end |
@@ -154,28 +259,61 @@ such files if the kernel predates 5.11 or a container blocks the system call tha
 | Method | Output |
 | --- | --- |
 | `RunAsync` | Lines, each marked with its stream, and the text of each stream |
+| `RunForEachLineAsync` | None. [Your function](#process-each-line-without-keeping-it) gets each line. |
 | `RunForBytesAsync` | The bytes of each stream, unchanged |
 | `RunInTerminalAsync` | None. The program writes straight to the terminal. |
 
-`Redact` and `OnLine` work on lines, so the last two methods refuse a command that has either. The first two keep all of
-the output in memory, even when `OnLine` has dealt with it. Use them only when the output fits in memory. A program
-can produce a large amount of output before a timeout expires.
+`Redact` and `OnLine` work on lines, so the last two methods refuse a command that has either. `RunAsync` and
+`RunForBytesAsync` keep all of the output in memory, even when `OnLine` has dealt with it. Use them only when the output
+fits in memory. A program can produce a large amount of output before a timeout expires.
 
 A run in the terminal ends when the program does. Any other run ends when the program has ended and nothing holds its
 output open. If the program leaves another one running that can still write to the same output, the run waits for that
 one too. On Windows this can happen even when the other program writes elsewhere, because a program can pass its own
 output on to everything that it starts. .NET programs do so by default. A timeout or a cancellation ends the wait.
 
-Windows shows a program's exit code a little before it closes the program's files. The run waits for that too, so you can
-delete the program or its working directory once the run returns, unless `IsStopIncomplete` is `true`. Something that the
-program left running can still hold them.
+Windows shows a program's exit code a little before it closes the files that the program itself had open. The run waits
+for that too, unless `IsStopIncomplete` is `true`. If the program left another one running, that one can still keep you
+from deleting the program or its working directory, even if `IsStopIncomplete` is `false`.
+
+### Check a result
+
+A result answers three separate questions. No check includes another.
+
+| Question | Property | Method that throws |
+| --- | --- | --- |
+| Did the program end with the exit code 0? | `IsSuccess` | `EnsureSuccess` throws a `ProcessFailedException` |
+| Does the result have all of the captured output? | `IsOutputComplete`, the opposite of `IsOutputIncomplete` | `EnsureCompleteOutput` throws a `ProcessOutputIncompleteException` |
+| Could something still be running after the run had to stop it? | `IsStopIncomplete` | None |
+
+- **To use the output as a complete answer,** call `EnsureSuccess` and then `EnsureCompleteOutput`. A program that failed
+  may have stopped before it wrote everything, even if the result has all that it wrote.
+- **To use partial output,** leave out `EnsureCompleteOutput`. You can also catch its exception and read `Result`, which
+  is the result that you checked.
+- **To reuse what the program used,** such as a file, a port or a database, check `IsStopIncomplete` too. If it is `true`,
+  the run could not confirm that it stopped everything. That can happen when the program succeeded and its output is
+  complete, so the other two checks pass.
+
+If `IsStopIncomplete` is `false`, a file or a port can still be in use. A run that ends by itself stops nothing and does
+not look for what is still running. A program can leave another one behind that writes its output elsewhere, and that one
+can still use the file. If you need the file or the port to yourself, wait until the other program has released it.
+
+`RunForEachLineAsync` returns only if your function has dealt with every line, so `EnsureCompleteOutput` never throws for
+what it returns. You still need `EnsureSuccess`.
+
+`RunInTerminalAsync` captures nothing, so its result lacks nothing. `IsOutputComplete` is always `true` and
+`EnsureCompleteOutput` never throws. Neither says what reached the terminal.
+
+Do not use these checks on the `Result` of a `ProcessTimeoutException` or a `ProcessCanceledException` to decide whether
+the program finished its work. That run was stopped early. Both checks can still pass, because the program can end with
+code 0 after the run asks it to end, and the result can have all that it wrote until then.
 
 ## How a program is stopped
 
 If the runner observes cancellation before startup, it throws `OperationCanceledException` without starting a program.
 After startup a cancellation gives a `ProcessCanceledException`, a subclass of `OperationCanceledException`. A timeout
 gives a `ProcessTimeoutException`. Both exceptions have a `Result` with the output so far. If the program already exited
-with code 0, the run can return that result instead.
+with code 0, the run can return that result instead. `RunForEachLineAsync` does so only if no line is missing.
 
 If the runner sees both a timeout and cancellation when it starts to stop the program, cancellation takes precedence.
 Canceling during cleanup does not change a timeout. A failure while reading output or running a callback takes
@@ -184,7 +322,8 @@ precedence over either if the runner observes it before it finishes cleanup.
 `IsOutputIncomplete` is `true` if the result may lack some of the output. This happens when `OnLine` or `Redact` is
 still busy after `StopTimeout`, or when something that is still running holds the output open. It also happens when the
 program succeeded and the run then stopped something that the program had left behind, which could have written more.
-Check it before you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
+[Check it](#check-a-result) before you rely on the output of a run that has a timeout or that you canceled, even if the
+run succeeded.
 
 The runner first asks the program and its descendants to end. They have `GracePeriod` to clean up, for example to remove
 a lock file. The run still reads their output in that time. It goes on as soon as they have all ended. If the program
@@ -192,7 +331,7 @@ ends with code 0 after the request, the run still throws, because it was cancele
 
 How the runner asks depends on the system and on the method:
 
-| System | `RunAsync` and `RunForBytesAsync` | `RunInTerminalAsync` |
+| System | A run that reads the output | `RunInTerminalAsync` |
 | --- | --- | --- |
 | Linux | SIGTERM | Ctrl+C from the user, or else SIGTERM |
 | macOS | SIGTERM | Ctrl+C from the user. Without it, the program is killed at once. |
@@ -242,7 +381,10 @@ to cancel the run. A program that `RunInTerminalAsync` starts does get it.
 
 ## Test code that runs programs
 
-Take an `IProcessRunner`, and give a test one of its own. The results and exceptions have public constructors.
+Take an `IProcessRunner`, and give a test one of its own. The results and exceptions have public constructors. To test what
+your code does with partial output, set `IsOutputIncomplete = true` on a result. `RunForEachLineAsync` has a default
+implementation that throws a `NotSupportedException`, so a runner that you wrote for an earlier version needs no change
+until your code calls it.
 
 ```csharp
 internal sealed class FakeRunner : IProcessRunner
@@ -251,6 +393,13 @@ internal sealed class FakeRunner : IProcessRunner
 
     public Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult(new ProcessTextResult(command.Program, 0, [new ProcessOutputLine("README.md", standardError: false)]));
+
+    public async Task<ProcessResult> RunForEachLineAsync(
+        ProcessCommand command, Func<ProcessOutputLine, CancellationToken, ValueTask> onLine, CancellationToken cancellationToken = default)
+    {
+        await onLine(new ProcessOutputLine("README.md", standardError: false), cancellationToken);
+        return new ProcessResult(command.Program, 0);
+    }
 
     public Task<ProcessBytesResult> RunForBytesAsync(ProcessCommand command, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();

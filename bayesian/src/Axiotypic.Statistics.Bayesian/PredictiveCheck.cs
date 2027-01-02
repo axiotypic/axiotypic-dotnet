@@ -155,7 +155,8 @@ public sealed class PredictiveCheck
     /// <remarks>
     /// The endpoints are the two equal-tail quantiles of the replicated responses. Ordinary continuous samples
     /// use linear interpolation. Counts and weighted draws use the inverse empirical CDF. CoveredMass includes
-    /// all ties at either endpoint. Each cell of a joint response gets its own marginal interval.
+    /// all ties at either endpoint. Each cell of a joint response gets its own marginal interval. Each interval
+    /// records its level, its kind and the rule in <see cref="CredibleInterval.QuantileMethod"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
     /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
@@ -165,11 +166,11 @@ public sealed class PredictiveCheck
         cancellationToken.ThrowIfCancellationRequested();
         var response = Response;
         var tail = (1 - level) / 2;
-        var method = IsDiscrete ? QuantileMethod.InvertedCdf : QuantileMethod.Linear;
         var result = new CredibleInterval[_observed.Length];
         var values = new double[checked(Simulations.Chains * Simulations.Draws)];
         var column = new TensorSpan<double>(values, [Simulations.Chains, Simulations.Draws]);
         var weights = Simulations.Importance?.Normalized;
+        var method = IsDiscrete || weights is not null ? QuantileMethod.InvertedCdf : QuantileMethod.Linear;
         var scratch = weights is null ? [] : new double[values.Length];
         Span<double> bounds = stackalloc double[2];
         for (var i = 0; i < result.Length; i++)
@@ -190,7 +191,12 @@ public sealed class PredictiveCheck
             var lower = bounds[0];
             var upper = bounds[1];
             var mass = response.Probability(x => x >= lower && x <= upper, i);
-            result[i] = new CredibleInterval(lower, upper, mass);
+            result[i] = new CredibleInterval(lower, upper, mass)
+            {
+                Level = level,
+                Kind = SummaryInterval.Central,
+                QuantileMethod = method,
+            };
         }
 
         return Array.AsReadOnly(result);

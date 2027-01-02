@@ -91,7 +91,7 @@ static void Report(string name, Picture picture, bool canExceedLimit = false)
         {
             PngWriter.Write(picture, Stream.Null, scale: 2);
         }
-        catch (InvalidOperationException error) when (canExceedLimit)
+        catch (RasterizationException error) when (canExceedLimit && error.Reason == RasterizationFailureReason.TooManyEdges)
         {
             Console.WriteLine($"{name}: {error.Message}");
             return;

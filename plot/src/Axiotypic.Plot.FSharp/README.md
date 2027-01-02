@@ -14,6 +14,16 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
+Use the same arrays or columns for a panel and for a layer. `Plots.line x y |> Panel.add (Mark.points x y)` draws a line
+with a point at each pair. For columns, use `Plots.lineColumns` and `Mark.pointsColumns`.
+
+Use `Plots.countsArray values` to count each distinct value, or `Plots.histogram bins scale values` to count numbers in
+intervals. To choose what happens to missing values, use `Plots.countsColumn` or `Plots.histogramColumn`.
+See [counts and histograms][counts].
+
+Use `rows |> Plots.pointsBy x y` or `Plots.lineBy` to [plot records][records] with a function for each position. To add
+a layer from records, use `Mark.pointsBy` or `Mark.lineBy`.
+
 Use `Plots.residuals fitted errors` or `Plots.residualsOfFit fit` for a [residual plot][residuals]. If at least one
 pair is complete, the panel includes a horizontal reference at zero.
 
@@ -22,7 +32,7 @@ The layer keeps the values and leaves a gap at each nonfinite result.
 
 Use `Mark.contours x y &values` to draw [lines of equal value][contours] from a tensor with a row for each y and a
 column for each x. `Mark.functionContours` samples a function of x and y. Plot chooses the levels. To give your own, use
-`Mark.contoursAt levels` or `Mark.functionContoursAt levels`.
+`Mark.contoursAt levels` or `Mark.functionContoursAt levels`. Each line has its level as a label.
 
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
@@ -31,7 +41,7 @@ Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with nor
 [Q–Q plot table][quantiles] keeps each observation and source index, including ties.
 
 Use `Panel.withBarLayout BarLayout.Grouped` to [compare series within each category][grouped].
-Supply a layer per series with `Mark.bars`, `Mark.barsColumns` or `Mark.counts`.
+Supply a layer per series with `Mark.bars`, `Mark.barsColumns`, `Mark.countsArray` or `Mark.countsColumn`.
 
 Use `Panel.withBarLayout BarLayout.Stacked` to [add each series to a running total][stacked].
 Positive and negative values accumulate separately within each category.
@@ -137,6 +147,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [contours]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-lines-of-equal-value
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
+[counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#count-observations-and-draw-intervals
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category
 [stacked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#stack-bars-by-category
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
@@ -158,6 +169,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [draw-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-figure
 [png]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#export-a-png
 [hold-the-data-in-columns]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#hold-the-data-in-columns
+[records]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-records
 [leave-out-missing-values]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#leave-out-missing-values
 [take-columns-from-a-data-frame]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#take-columns-from-a-data-frame
 [take-a-column-from-a-tensor]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#take-a-column-from-a-tensor

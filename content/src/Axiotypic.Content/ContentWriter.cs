@@ -12,8 +12,15 @@ namespace Axiotypic.Content;
 /// <remarks>
 /// <para>
 /// <b>Lines.</b> <c>Write</c> adds to the current line and <c>WriteLine</c> ends it. The lines form one paragraph.
-/// <see cref="WriteLine()"/> on an empty line starts another paragraph, and so does a heading, a table or any other block. The
-/// writer keeps a line until it ends.
+/// <see cref="EndParagraph"/> ends it, and so do <see cref="WriteLine()"/> on an empty line and a heading, a table or any other
+/// block.
+/// </para>
+/// <para>
+/// <b>When a reader sees the text.</b> Every writer keeps a line until it ends. <see cref="TextContentWriter"/> and
+/// <see cref="ConsoleContentWriter"/> then give it to the output at once. Any other writer keeps the whole paragraph until the
+/// paragraph ends. The output can have a buffer of its own, as a <see cref="StreamWriter"/> does. So to show everything so far,
+/// call <see cref="EndParagraph"/> and then <see cref="TextWriter.Flush()"/> on the output. To flush the output alone never changes
+/// the document, and does not show what the writer still keeps.
 /// </para>
 /// <para>
 /// <b>Escaping.</b> Text shows as it is in every format, so <c>Write("&lt;b&gt;")</c> shows <c>&lt;b&gt;</c>. Only a
@@ -35,7 +42,7 @@ namespace Axiotypic.Content;
 public abstract class ContentWriter : IDisposable
 {
     private readonly List<TextRun> _line = [];
-    private readonly List<RichText> _paragraph = [];
+    private KeptParagraph _paragraph = new();
     private int _level;
     private bool _isInParagraph;
     private bool _isEnding;
@@ -69,6 +76,16 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>Whether the document has ended.</summary>
     internal bool IsDisposed => _isDisposed;
+
+    /// <summary>Whether <see cref="Dispose()"/> has started.</summary>
+    private protected bool IsEnding => _isEnding;
+
+    /// <summary>What the writer keeps of the open paragraph. A writer that writes each line at once keeps nothing and never rejects it.</summary>
+    internal virtual KeptParagraph OpenParagraph => _paragraph;
+
+    /// <summary>Whether a report with this live writer must leave out the lines of a paragraph, because it could not be written.</summary>
+    /// <param name="paragraph">The <see cref="OpenParagraph"/> when the writer got the lines.</param>
+    internal virtual bool Rejected(KeptParagraph paragraph) => paragraph.IsRejected;
 
     /// <summary>Gets the text.</summary>
     protected TextWriter Output { get; }
@@ -156,6 +173,26 @@ public abstract class ContentWriter : IDisposable
         EndLine();
     }
 
+    /// <summary>
+    /// Ends the line and the paragraph, if they have text, and gives them to the output. The next text starts another paragraph.
+    /// If there is no open line and no open paragraph, this does nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Use it to show a paragraph before a long calculation. This does not flush the output, so if the output has a buffer, call
+    /// <see cref="TextWriter.Flush()"/> on it afterwards.
+    /// </para>
+    /// <para>
+    /// <see cref="WriteLine()"/> ends the paragraph if the current line is empty. Otherwise it ends only the line.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The document has ended.</exception>
+    public void EndParagraph()
+    {
+        ThrowIfDisposed();
+        EndOpenParagraph();
+    }
+
     /// <inheritdoc cref="Write(string?)"/>
     /// <remarks>This then ends the line.</remarks>
     public void WriteLine(string? text)
@@ -229,6 +266,10 @@ public abstract class ContentWriter : IDisposable
     /// <summary>Writes a heading. The headings of each value that follows go below it.</summary>
     /// <param name="level">The level, from 1 to 6.</param>
     /// <param name="text">The text.</param>
+    /// <remarks>
+    /// F# makes an interpolated string into a plain one before this method gets it, so styles and links are gone. In F#, use
+    /// <see cref="WriteHeadingFormat"/> for one that has a value in it.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
     public void WriteHeading(int level, RichText text) => WriteBlock(new HeadingBlock(level, text));
 
@@ -242,6 +283,21 @@ public abstract class ContentWriter : IDisposable
         WriteHeading(level, text.ToText());
 
     /// <summary>
+    /// Does the same as <see cref="WriteHeading(int, ContentWriterHandler)"/> for F#, which has no interpolated string handlers.
+    /// </summary>
+    /// <param name="level">The level, from 1 to 6.</param>
+    /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
+    /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
+    /// <exception cref="FormatException">The composite format is invalid.</exception>
+    public void WriteHeadingFormat(int level, FormattableString text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ThrowIfDisposed(); // Before the format, which can run the caller's code.
+        WriteHeading(level, Options.Format(text));
+    }
+
+    /// <summary>
     /// Writes a block as it is. A heading keeps its level, as one from <c>WriteHeading</c> does. To nest the headings of a value
     /// below your own, use <see cref="Write(object?)"/>.
     /// </summary>
@@ -250,7 +306,7 @@ public abstract class ContentWriter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(block);
         ThrowIfDisposed();
-        EndParagraph();
+        EndOpenParagraph();
         if (block is HeadingBlock heading)
         {
             _level = heading.Level;
@@ -299,7 +355,7 @@ public abstract class ContentWriter : IDisposable
         {
             try
             {
-                EndParagraph();
+                EndOpenParagraph();
                 WriteEnd();
                 Output.Flush();
             }
@@ -398,13 +454,24 @@ public abstract class ContentWriter : IDisposable
     /// </summary>
     /// <param name="line">The line, which is not empty.</param>
     /// <param name="isFirst">Whether the line starts a paragraph.</param>
-    private protected virtual void WriteParagraphLine(RichText line, bool isFirst) => _paragraph.Add(line);
+    private protected virtual void WriteParagraphLine(RichText line, bool isFirst) => _paragraph.Lines.Add(line);
 
     /// <summary>Writes what ends a paragraph, after its last line.</summary>
     private protected virtual void WriteParagraphEnd()
     {
-        WriteCore(new ParagraphBlock([.. _paragraph]));
-        _paragraph.Clear();
+        // The next paragraph must not get these lines, also if this one fails.
+        var paragraph = _paragraph;
+        _paragraph = new KeptParagraph();
+        try
+        {
+            WriteCore(new ParagraphBlock([.. paragraph.Lines]));
+        }
+        catch
+        {
+            // A report keeps what its live writer fails to write while it ends, because the report goes on without it.
+            paragraph.IsRejected = !_isEnding;
+            throw;
+        }
     }
 
     /// <summary>Ends the line if it has text. The paragraph stays open.</summary>
@@ -442,7 +509,7 @@ public abstract class ContentWriter : IDisposable
             return false;
         }
 
-        EndParagraph();
+        EndOpenParagraph();
         foreach (var block in content.Nest(_level).Blocks)
         {
             WriteCore(block);
@@ -506,7 +573,7 @@ public abstract class ContentWriter : IDisposable
         _openReturn = null;
         if (line.Runs.IsEmpty)
         {
-            EndParagraph();
+            EndOpenParagraph();
             return;
         }
 
@@ -516,7 +583,7 @@ public abstract class ContentWriter : IDisposable
     }
 
     /// <summary>Ends the open line and the open paragraph, if there are any.</summary>
-    internal void EndParagraph()
+    private void EndOpenParagraph()
     {
         EndOpenLine();
         if (_isInParagraph)
