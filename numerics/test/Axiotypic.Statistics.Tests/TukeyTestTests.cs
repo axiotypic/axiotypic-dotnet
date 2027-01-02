@@ -259,6 +259,42 @@ public sealed class TukeyTestTests
         }
     }
 
+    [Theory]
+    [InlineData(-308)]
+    [InlineData(-324)]
+    [InlineData(-330)]
+    [InlineData(-398)]
+    [InlineData(-6170)]
+    public void DecimalsTooSmallForADoubleKeepTheirPValues(int exponent)
+    {
+        double[][] groups = [[4, 9, 1, 4], [7, 2, 8, 9], [16, 14, 10, 12, 15], [3, 3]];
+        Check<Decimal128>();
+
+        if (exponent >= -398)
+        {
+            Check<Decimal64>();
+        }
+
+        void Check<T>()
+            where T : struct, INumber<T>
+        {
+            var unit = T.Parse($"1e{exponent}", CultureInfo.InvariantCulture);
+            var scaled = Array.ConvertAll(groups, g => Array.ConvertAll(g, v => T.CreateChecked(v) * unit));
+
+            foreach (var count in new[] { 2, 4 })
+            {
+                var expected = TukeyTest.PairwiseMeans(groups[..count]).Comparisons;
+                var actual = TukeyTest.PairwiseMeans(scaled[..count]).Comparisons;
+                Assert.Equal(expected.Count, actual.Count);
+
+                foreach (var (pair, other) in expected.Zip(actual))
+                {
+                    AssertClose(pair.PValue, other.PValue, ProbabilityTolerance);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void ADistantGroupDoesNotHideTheOthers()
     {

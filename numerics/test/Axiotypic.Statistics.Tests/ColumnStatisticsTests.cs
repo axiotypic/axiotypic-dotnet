@@ -55,6 +55,67 @@ public sealed class ColumnStatisticsTests
         Assert.Equal(-1.0, ColumnStatistics.PartialCorrelationMatrix(table)[0, 1], Tolerance);
     }
 
+    [Theory]
+    [InlineData(-324)]
+    [InlineData(-380)]
+    public void Matrices_OfDecimalsTooSmallForADouble_MatchThoseOfOrdinaryOnes(int exponent)
+    {
+        int[] first = [2006, 2089, 2066, 2081, 2043, 2043, 2007];
+        int[] second = [2069, 2042, 2080, 2061, 2035, 2061, 2080];
+        int[] third = [2089, 2085, 2054, 2048, 2050, 2075, 2009];
+        var x = Array.ConvertAll(first, v => (Decimal64)v / 7);
+        var y = Array.ConvertAll(second, v => (Decimal64)v / 3);
+        var z = Array.ConvertAll(third, v => (Decimal64)v / 7);
+
+        // This depends on two of the others, apart from rounding. Partial correlations that hold it fixed along with one of
+        // those are undefined, which the test for that can only see if it knows how much the values round.
+        Decimal64[] sum = [.. z.Zip(y, (a, b) => (a / 3) + (b / 7))];
+        var table = CreateTable(x, y, z, sum);
+        var scaled = CreateTable(Scale(x), Scale(y), Scale(z), Scale(sum));
+        var partial = ColumnStatistics.PartialCorrelationMatrix(table);
+
+        Assert.Equal(double.NaN, partial[0, 1]);
+        Assert.True(double.IsFinite(partial[1, 3]));
+        AssertClose(partial, ColumnStatistics.PartialCorrelationMatrix(scaled), Tolerance);
+        AssertClose(ColumnStatistics.CorrelationMatrix(table), ColumnStatistics.CorrelationMatrix(scaled), Tolerance);
+
+        Decimal64[] Scale(Decimal64[] column) => Array.ConvertAll(column, v => Decimal64.ScaleB(v, exponent));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-324)]
+    [InlineData(-380)]
+    public void Covariance_OfDecimalsTooSmallForADouble_KeepsASmallOffset(int exponent)
+    {
+        // The products of the large offsets cancel, which leaves 3e-6 to divide by three. The other column is large, so
+        // that the covariance fits in a double.
+        int[] close = [0, 3, 1_000_000, 1_000_000];
+        int[] far = [-1, 1, -1, 1];
+        var x = Array.ConvertAll(close, v => Decimal64.ScaleB(v, exponent - 6));
+        var y = Array.ConvertAll(far, v => Decimal64.ScaleB(v, 200));
+        var expected = double.Parse($"1e{exponent + 194}", System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix(CreateTable(x, y))[0, 1], 1e-9 * expected);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-290)]
+    [InlineData(-300)]
+    [InlineData(-330)]
+    public void Covariance_OfSmallDecimals_KeepsAnOffsetLostBesideTheMean(int exponent)
+    {
+        // The small offset is 17 digits below the others, too few for a double to keep both. The products of the others
+        // cancel, which leaves the small one to divide by three.
+        var large = Decimal128.ScaleB(1, exponent);
+        Decimal128[] x = [0, Decimal128.ScaleB(3, exponent - 17), large, large];
+        var y = Array.ConvertAll([-1, 1, -1, 1], v => Decimal128.ScaleB(v, 200));
+        var expected = double.Parse($"1e{exponent + 183}", System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix(CreateTable(x, y))[0, 1], 1e-14 * expected);
+    }
+
     [Fact]
     public void Matrices_MatchTheStatisticsOfEachPair()
     {

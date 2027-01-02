@@ -11,4 +11,10 @@ internal static class DoubleConstants
 
     /// <summary>The smallest positive double that keeps full precision.</summary>
     public const double SmallestNormal = 2.2250738585072014E-308;
+
+    /// <summary>
+    /// Two to the power of -969. If the largest of several numbers is at least this, one that is 2⁵³ times smaller still
+    /// keeps full precision.
+    /// </summary>
+    public const double SmallestPreciseScale = 2.004168360008973E-292;
 }

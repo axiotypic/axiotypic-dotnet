@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics.ItemResponse;
 
 /// <summary>An item and its two values in the two-parameter logistic model.</summary>
@@ -83,7 +85,10 @@ public sealed class BankItem
     internal double InformationUnchecked(double ability)
     {
         // Work from the size of the log odds, because a chance near one would lose the digits of the other chance.
-        var odds = Math.Exp(-Math.Abs(Discrimination * (ability - Difficulty)));
-        return Discrimination * Discrimination * odds / ((1 + odds) * (1 + odds));
+        var exponent = -Math.Abs(Discrimination * (ability - Difficulty));
+        var odds = Math.Exp(exponent);
+        var square = Discrimination * Discrimination;
+        // A steep item can give measurable information even when the odds round to zero and the denominator to one.
+        return double.IsNormal(odds) ? square * odds / ((1 + odds) * (1 + odds)) : GammaFunctions.ScaledExp(exponent, square, 1);
     }
 }

@@ -86,7 +86,7 @@ public static partial class Distances
     private static bool NeedsScaling(double squares) =>
         squares <= DenseMatrix.SmallProductSum || double.IsPositiveInfinity(squares);
 
-    private static double Difference<T>(T x, T y)
+    internal static double Difference<T>(T x, T y)
         where T : struct, INumberBase<T>
     {
         // Preserve unit differences near the integer limits and avoid unsigned underflow.

@@ -226,7 +226,7 @@ internal static class FramePredictorFormat
                 return ReadNumericFeature(file, step, input, kind == MedianFill, hasEveryRule);
             case Treatment:
                 step.CheckObject("input", "version", "kind", "unknownLast");
-                if (input is not CategoricalInput<string> { Kind: CodingKind.Treatment } category
+                if (input is not CategoricalInput<string> { Kind: CodingKind.Treatment, ReferenceIndex: { } reference } category
                     || category.Levels.Keys.Any(key => key.Trim() != key))
                 {
                     throw step.Invalid("treatment coding with trimmed text keys");
@@ -234,12 +234,13 @@ internal static class FramePredictorFormat
 
                 var keys = category.Levels.Keys;
                 var unknown = step.Required("unknownLast").Boolean();
-                if (unknown && category.ReferenceIndex == keys.Count - 1)
+                if (unknown && reference == keys.Count - 1)
                 {
                     throw step.Invalid("a known reference level");
                 }
 
-                return new FittedTreatmentFeature(Col.Named<string>(input.Name), category.Levels, unknown ? keys[^1] : null);
+                return new FittedTreatmentFeature(Col.Named<string>(input.Name), category.Levels, reference,
+                    unknown ? keys[^1] : null);
             default:
                 throw PipelineFormat.UnknownStep(step, kind);
         }

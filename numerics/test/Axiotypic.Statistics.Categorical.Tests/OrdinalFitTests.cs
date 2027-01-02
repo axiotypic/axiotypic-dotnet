@@ -106,6 +106,17 @@ public sealed class OrdinalFitTests
     }
 
     [Fact]
+    public void TheSmallestPositiveCutGapHasAFiniteLogProbability()
+    {
+        var spec = Example([[1, 1, 1]]);
+        var row = new CategoryRow(CategoryDesign.Ordered(spec, OrdinalConstraints.Proportional));
+        Assert.True(row.Evaluate(spec.Design.RowSpan(0), [0, double.Epsilon]));
+
+        // The logistic density at zero is 1/4. A gap of 2⁻¹⁰⁷⁴ gives probability 2⁻¹⁰⁷⁶ to working precision.
+        Assert.Equal(-1076 * Math.Log(2), row.LogMass[1], 1e-12);
+    }
+
+    [Fact]
     public void C17SmallStepsMustAlsoResolveNarrowCutGaps()
     {
         const int n = 1_000_000_000;
