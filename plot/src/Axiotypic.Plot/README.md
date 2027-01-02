@@ -2079,7 +2079,38 @@ Positions take the same types as points. For columns, use the same `Mark.Text` i
 - **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change
   that. With an opacity of 0 the labels are not drawn and cannot leave the page. The layer is no series. It takes no
   series color and has no legend entry, even with a title.
-- **Overlaps.** Labels stay where you put them, even if they overlap.
+- **Overlaps.** Labels stay where you put them, even if they overlap. The layout succeeds and warns with
+  `OverlappingLabels` in `layout.Diagnostics`. `Layer` and `Row` give the later label, and `Overlapped` has the layer and
+  row of the earlier one. If a label overlaps that of a tick, `Overlapped` has the channel `x` or `y` and the text of the
+  tick. Layout lists the first ten overlaps of each panel, and one more warning says that there are others. It compares
+  the boxes of the text, so letters can be slightly apart in a pair that it lists. It does not check titles, legends,
+  color bars or marks.
+
+This reads the warnings:
+
+```csharp
+var crowded = Panel.Create(Mark.Text([1, 1], [2, 2], ["Ashby", "Brook"]).WithKey("names"));
+foreach (var warning in Figure.Single(crowded).Layout().Diagnostics)
+{
+    if (warning.Overlapped is { } other)
+    {
+        // names 1 overlaps names 0
+        Console.WriteLine($"{warning.Layer} {warning.Row} overlaps {other.Layer ?? other.Channel} {other.Row?.ToString() ?? other.Label}");
+    }
+}
+```
+
+```fsharp
+let crowded = Mark.text [| 1; 1 |] [| 2; 2 |] [| "Ashby"; "Brook" |] |> Mark.withKey "names"
+
+for warning in (crowded |> Panel.single |> Figure.single).Layout().Diagnostics do
+    match warning.Overlapped with
+    | NonNull other when other.Row.HasValue ->
+        // names 1 overlaps names 0
+        printfn $"{warning.Layer} {warning.Row} overlaps {other.Layer} {other.Row}"
+    | NonNull other -> printfn $"{warning.Layer} {warning.Row} overlaps {other.Channel} {other.Label}"
+    | Null -> ()
+```
 
 ## Fill an area to a baseline
 

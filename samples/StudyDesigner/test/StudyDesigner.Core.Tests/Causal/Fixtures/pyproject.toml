@@ -1,0 +1,9 @@
+[project]
+name = "axiotypic-study-designer-cases"
+version = "0"
+description = "Calculate the shared cases of Study Designer with NumPy and SciPy."
+requires-python = "==3.14.*"
+dependencies = ["numpy==2.6.0", "scipy==1.18.1"]
+
+[tool.uv]
+package = false
