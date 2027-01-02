@@ -31,8 +31,8 @@ namespace Axiotypic.Plot;
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
 /// A violin plot has one row per observed category. The shape column says density or points. The width is the greatest
-/// width of a shape, as a fraction of a category. The density column holds the DensityCurve behind each outline. A
-/// category drawn as points has NaN for its bandwidth and width, and a curve without points.
+/// width of a shape, as a fraction of a category. The density column holds the <see cref="Statistics.DensityCurve"/> behind
+/// each outline, not a number. A category drawn as points has NaN for its bandwidth and width, and a curve without points.
 /// </remarks>
 public sealed class PreparedTable
 {
@@ -147,8 +147,20 @@ public sealed class PreparedTable
     /// <exception cref="ArgumentException">The table has no such column.</exception>
     public bool HasExactValues(string name) => Find(name).IsNumeric;
 
-    /// <summary>Gets a column by name. Read density, probability, box positions and stack bounds as double or use ExactValues.</summary>
-    /// <remarks>A row without a color value and a cell without a value have a placeholder here, such as 0. Use <see cref="Present"/> to tell them apart.</remarks>
+    /// <summary>
+    /// Gets a column by name. Read the density of a histogram as <see cref="double"/>, and the density of a violin plot as
+    /// <see cref="Statistics.DensityCurve"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Read probability, box positions and stack bounds as <see cref="double"/> too. For these and the density of a histogram,
+    /// <see cref="ExactValues"/> gives the values without rounding. <see cref="GetColumnType"/> gives the type of any column.
+    /// </para>
+    /// <para>
+    /// A row without a color value and a cell without a value have a placeholder here, such as 0. Use <see cref="Present"/> to
+    /// tell them apart.
+    /// </para>
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The table has no such column of this type.</exception>
     public ImmutableArray<T> Values<T>(string name)
@@ -201,7 +213,11 @@ public sealed class PreparedTable
         return false;
     }
 
-    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for missing numbers.</summary>
+    /// <summary>Gets the exact values of a numeric column as invariant decimals or fractions, with NaN for missing numbers.</summary>
+    /// <remarks>
+    /// The density of a histogram is numeric. The density of a violin plot is not, so read it with <see cref="Values{T}"/> as
+    /// <see cref="Statistics.DensityCurve"/>. <see cref="HasExactValues"/> says whether a column is numeric.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The name is unknown or the column is not numeric.</exception>
     public ImmutableArray<string> ExactValues(string name)
