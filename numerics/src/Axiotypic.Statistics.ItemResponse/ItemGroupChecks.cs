@@ -48,8 +48,9 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
 
     /// <summary>Gets the links that the caller named and that the check could not use.</summary>
     /// <remarks>
-    /// If every other item has values of its own in each group, the answers can be too few to place a link. The check then leaves
-    /// out the answers to it, and only the other links say how far apart the groups are.
+    /// A link that only one group answered cannot say how far apart the groups are. If every other item has values of its own in
+    /// each group, the answers can also be too few to place a link, and the check then leaves them out. In both cases only the
+    /// other links say how far apart the groups are.
     /// </remarks>
     public IReadOnlyList<UnresolvedItem> UnresolvedLinks => _unresolvedLinks;
 

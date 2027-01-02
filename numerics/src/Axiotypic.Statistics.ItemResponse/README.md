@@ -569,9 +569,9 @@ Some numbers are rounded to 6 significant digits or to a whole number.
   So choose the links by what you know about them, before you look at the result. The check does not test the links.
 - **A few good links are better than many doubtful ones,** but each good link makes the differences more exact. With only
   one, the whole result rests on that item.
-- **The check can fail to use a link.** With few people, the answers sometimes cannot place a link once every other item
-  has values of its own in each group. Then the other links do all the work. `UnresolvedLinks` and a note under the table
-  say which link it was and why.
+- **The check can fail to use a link.** A link that only one group answered cannot say how far apart the groups are. With
+  few people, the answers sometimes also cannot place a link once every other item has values of its own in each group.
+  Then the other links do all the work. `UnresolvedLinks` and a note under the table say which link it was and why.
 - **The difference in difficulty is in units of ability.** The standard deviation of ability over everyone is 1. The
   error says how far the estimate is from the truth, typically.
 - **The chance of a yes is easier to read.** It is the average difference for the people who answered the item. At equal

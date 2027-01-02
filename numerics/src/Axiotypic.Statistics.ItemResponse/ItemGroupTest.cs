@@ -137,6 +137,12 @@ internal sealed class ItemGroupTest
         {
             places[0][item] = isLink[item] || HasEnough(item) ? Add(item) : -1;
             places[1][item] = isLink[item] ? places[0][item] : HasEnough(isLink.Length + item) ? Add(item) : -1;
+
+            // The fit keeps the answers to such an item, but it is no link, because it cannot say how far apart the groups are.
+            if (isLink[item] && !IsShared(item))
+            {
+                AddUnresolvedLink(item, UnresolvedReason.OneGroup);
+            }
         }
 
         EnsureCanHold(_fit.Model, slopes.Count);
@@ -149,10 +155,9 @@ internal sealed class ItemGroupTest
             }
 
             var aside = fitter.ItemToSetAside;
-            if (Array.IndexOf(places[0], aside) is >= 0 and var item && isLink[item])
+            if (Array.IndexOf(places[0], aside) is >= 0 and var item && isLink[item] && IsShared(item))
             {
-                _unresolvedLinks.Add(new UnresolvedItem(_answers.Names[item], fitter.Reason,
-                    _data.GetAnswerCount(item), _data.YesCounts[item]));
+                AddUnresolvedLink(item, fitter.Reason);
             }
 
             start = fitter.Values.Without(aside);
@@ -167,6 +172,11 @@ internal sealed class ItemGroupTest
             intercepts.Add(_answers.Values.Intercepts[item]);
             return slopes.Count - 1;
         }
+
+        bool IsShared(int item) => _parts.GetAnswerCount(item) > 0 && _parts.GetAnswerCount(isLink.Length + item) > 0;
+
+        void AddUnresolvedLink(int item, UnresolvedReason reason) => _unresolvedLinks.Add(
+            new UnresolvedItem(_answers.Names[item], reason, _data.GetAnswerCount(item), _data.YesCounts[item]));
     }
 
     /// <summary>Puts the answers at one place to another, and closes the gap.</summary>

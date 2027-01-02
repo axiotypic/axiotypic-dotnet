@@ -153,7 +153,7 @@ public sealed class ItemGroupCheckTests
             Assert.InRange(check.DiscriminationDifference, -5, -1.5);
             Assert.Equal(double.NaN, check.DifficultyDifference);
             Assert.Equal(double.NaN, check.DifficultyDifferenceError);
-            Assert.StartsWith("word 4: no difficulty in one of the groups, with a p-value of ", check.ToString(), StringComparison.Ordinal);
+            Assert.Matches(@"^word 4: no difficulty in one of the groups, discrimination lower for south by \d\.\d\d, with a p-value of ", check.ToString());
         }
 
         // Two weak links cannot hold the scale of the south in place if it has to fit this item too. Then there is no second fit.
@@ -260,6 +260,41 @@ public sealed class ItemGroupCheckTests
         Assert.Empty(expected.UnresolvedLinks);
         Assert.Contains(checks, check => check.PValue > 0);
         Assert.All(checks, check => Assert.Equal(expected[check.Name].PValue, check.PValue, 1e-6));
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void ALinkThatOnlyOneGroupAnsweredIsReported(ItemModel model)
+    {
+        // Nobody in the south was asked item 2.
+        var answers = Simulate(seed: 113, keep: (group, _, item) => group == 0 || item != 2);
+
+        var checks = Check(answers, model, ["word 0", "word 2", "word 6"]);
+        var expected = Check(answers, model, ["word 0", "word 6"]);
+        var alone = Check(answers, model, ["word 2"]);
+
+        var link = Assert.Single(checks.UnresolvedLinks);
+        Assert.Equal(("word 2", UnresolvedReason.OneGroup, 400), (link.Name, link.Reason, link.AnswerCount));
+        Assert.Contains("The check could not use the link word 2: only one group answered it.", checks.ToString(), StringComparison.Ordinal);
+        Assert.Empty(expected.UnresolvedLinks);
+        Assert.Equal(5, checks.TestedCount);
+        Assert.All(checks, check => Assert.Equal(expected[check.Name].PValue, check.PValue, 1e-9));
+        Assert.Equal(0, alone.TestedCount);
+        Assert.Equal("word 2", Assert.Single(alone.UnresolvedLinks).Name);
+    }
+
+    [Fact]
+    public void TheTextOfACheckHasEveryDifferenceThatThePValueCovers()
+    {
+        // Item 4 is flatter in the second group and about as hard. mirt gives −0.014 for the difficulty, −0.81 for the discrimination
+        // and a statistic of 19.07 with two degrees of freedom. In a Rasch fit only the difficulty can differ.
+        var (responses, groups) = ReadFaultyItems();
+        var answers = new GroupedAnswers(responses, groups);
+
+        Assert.Equal("item 4: harder for first by 0.01, discrimination lower for second by 0.81, with a p-value of 7.2E-05",
+            Check(answers, ItemModel.TwoParameter)["item 4"].ToString());
+        Assert.Equal("item 4: harder for first by 0.45, with a p-value of 0.0012", Check(answers, ItemModel.Rasch)["item 4"].ToString());
     }
 
     [Theory]

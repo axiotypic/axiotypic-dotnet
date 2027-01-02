@@ -85,7 +85,8 @@ public sealed class ItemGroupCheck
     /// <remarks>In a two-parameter fit it covers both the difficulty and the discrimination.</remarks>
     public double PValue { get; }
 
-    /// <summary>Writes the name, the difference in difficulty and the p-value in the invariant culture.</summary>
+    /// <summary>Writes the name, the differences that the p-value covers and the p-value in the invariant culture.</summary>
+    /// <remarks>These are the difference in difficulty and, in a two-parameter fit, the difference in discrimination.</remarks>
     public override string ToString()
     {
         if (double.IsNaN(PValue))
@@ -97,6 +98,14 @@ public sealed class ItemGroupCheck
             ? "no difficulty in one of the groups"
             : FormattableString.Invariant(
                 $"harder for {(DifficultyDifference < 0 ? _firstGroup : _secondGroup)} by {Math.Abs(DifficultyDifference):F2}");
+
+        // Only a Rasch fit gives exactly 0, because both groups then have the same discrimination.
+        if (DiscriminationDifference != 0)
+        {
+            var flatter = DiscriminationDifference < 0 ? _secondGroup : _firstGroup;
+            size += FormattableString.Invariant($", discrimination lower for {flatter} by {Math.Abs(DiscriminationDifference):F2}");
+        }
+
         return FormattableString.Invariant($"{Name}: {size}, with a p-value of {PValue:G2}");
     }
 }

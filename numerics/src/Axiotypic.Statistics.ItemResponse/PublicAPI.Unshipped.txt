@@ -234,6 +234,7 @@ Axiotypic.Statistics.ItemResponse.UnresolvedItem.YesCount.get -> int
 Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.FlatLikelihood = 2 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.NoPositiveDiscrimination = 3 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
+Axiotypic.Statistics.ItemResponse.UnresolvedReason.OneGroup = 4 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.TooFewAnswers = 0 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.UnlimitedDiscrimination = 1 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 override Axiotypic.Statistics.ItemResponse.AbilityCheck.ToString() -> string!
